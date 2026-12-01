@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="智能机视觉方向调研的编辑端与答题端交互原型">
+  <title>智能机 · 视觉方向调研</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <div id="app"><main class="survey-wrap"><p>正在连接本机调研服务…</p></main></div>
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="dialog-head">
+      <h2 id="viewer-title"></h2>
+      <button type="button" data-action="close-viewer" class="icon-button" aria-label="关闭图片浏览">×</button>
+    </div>
+    <div id="viewer-content"></div>
+  </dialog>
+  <div id="feedback" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "zhinengji-visual-test",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "demo": "node scripts/open-demo.mjs",
+    "import:moodboard": "node scripts/import-moodboard.mjs",
+    "seed:fixture": "node scripts/seed-demo.mjs"
+  }
+}

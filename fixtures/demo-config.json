@@ -1,0 +1,322 @@
+{
+  "title": "智能机视觉方向调研",
+  "scenario": "想象你每天用这台设备查看任务、加工进度和待处理事项。请按实际使用的感受选择视觉参考。",
+  "groups": [
+    {
+      "id": "A",
+      "name": "设备控制与竞品",
+      "description": "任务队列、工序状态与操作区",
+      "images": [
+        {
+          "id": "A26",
+          "src": "/assets/A26.webp"
+        },
+        {
+          "id": "A06",
+          "src": "/assets/A06.webp"
+        },
+        {
+          "id": "A23",
+          "src": "/assets/A23.webp"
+        },
+        {
+          "id": "A13",
+          "src": "/assets/A13.webp"
+        },
+        {
+          "id": "A27",
+          "src": "/assets/A27.webp"
+        },
+        {
+          "id": "A15",
+          "src": "/assets/A15.webp"
+        },
+        {
+          "id": "A20",
+          "src": "/assets/A20.webp"
+        },
+        {
+          "id": "A22",
+          "src": "/assets/A22.webp"
+        },
+        {
+          "id": "A29",
+          "src": "/assets/A29.webp"
+        },
+        {
+          "id": "A11",
+          "src": "/assets/A11.webp"
+        }
+      ],
+      "cover": [
+        "A26",
+        "A06",
+        "A23"
+      ],
+      "task": [
+        "A26",
+        "A06",
+        "A13",
+        "A27",
+        "A15"
+      ],
+      "object": [
+        "A23",
+        "A20",
+        "A22",
+        "A29",
+        "A11"
+      ]
+    },
+    {
+      "id": "B",
+      "name": "专业工作软件",
+      "description": "图形画布、图层与工具组织",
+      "images": [
+        {
+          "id": "B06",
+          "src": "/assets/B06.webp"
+        },
+        {
+          "id": "B03",
+          "src": "/assets/B03.webp"
+        },
+        {
+          "id": "B01",
+          "src": "/assets/B01.webp"
+        },
+        {
+          "id": "B02",
+          "src": "/assets/B02.webp"
+        },
+        {
+          "id": "B04",
+          "src": "/assets/B04.webp"
+        },
+        {
+          "id": "B07",
+          "src": "/assets/B07.webp"
+        },
+        {
+          "id": "B05",
+          "src": "/assets/B05.webp"
+        }
+      ],
+      "cover": [
+        "B06",
+        "B03",
+        "B01"
+      ],
+      "task": [
+        "B03",
+        "B02",
+        "B04",
+        "B07"
+      ],
+      "object": [
+        "B06",
+        "B01",
+        "B05"
+      ]
+    },
+    {
+      "id": "C",
+      "name": "监控与调度",
+      "description": "设备状态、数据图表与场景模型",
+      "images": [
+        {
+          "id": "C15",
+          "src": "/assets/C15.webp"
+        },
+        {
+          "id": "C26",
+          "src": "/assets/C26.webp"
+        },
+        {
+          "id": "C06",
+          "src": "/assets/C06.webp"
+        },
+        {
+          "id": "C13",
+          "src": "/assets/C13.webp"
+        },
+        {
+          "id": "C23",
+          "src": "/assets/C23.webp"
+        },
+        {
+          "id": "C32",
+          "src": "/assets/C32.webp"
+        },
+        {
+          "id": "C01",
+          "src": "/assets/C01.webp"
+        },
+        {
+          "id": "C07",
+          "src": "/assets/C07.webp"
+        },
+        {
+          "id": "C16",
+          "src": "/assets/C16.webp"
+        },
+        {
+          "id": "C19",
+          "src": "/assets/C19.webp"
+        }
+      ],
+      "cover": [
+        "C15",
+        "C26",
+        "C06"
+      ],
+      "task": [
+        "C15",
+        "C13",
+        "C26",
+        "C23",
+        "C32"
+      ],
+      "object": [
+        "C06",
+        "C01",
+        "C07",
+        "C16",
+        "C19"
+      ]
+    },
+    {
+      "id": "D",
+      "name": "跨行业参考",
+      "description": "车机、智能家居与其他界面",
+      "images": [
+        {
+          "id": "D07",
+          "src": "/assets/D07.webp"
+        },
+        {
+          "id": "D03",
+          "src": "/assets/D03.webp"
+        },
+        {
+          "id": "D04",
+          "src": "/assets/D04.webp"
+        },
+        {
+          "id": "D05",
+          "src": "/assets/D05.webp"
+        },
+        {
+          "id": "D12",
+          "src": "/assets/D12.webp"
+        },
+        {
+          "id": "D08",
+          "src": "/assets/D08.webp"
+        },
+        {
+          "id": "D06",
+          "src": "/assets/D06.webp"
+        },
+        {
+          "id": "D10",
+          "src": "/assets/D10.webp"
+        },
+        {
+          "id": "D11",
+          "src": "/assets/D11.webp"
+        },
+        {
+          "id": "D14",
+          "src": "/assets/D14.webp"
+        }
+      ],
+      "cover": [
+        "D07",
+        "D03",
+        "D04"
+      ],
+      "task": [
+        "D07",
+        "D03",
+        "D05",
+        "D12",
+        "D08"
+      ],
+      "object": [
+        "D04",
+        "D06",
+        "D10",
+        "D11",
+        "D14"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "title": "哪组界面更接近你的期待？",
+      "hint": "选 1–2 组。点「浏览全部」可以先看组内图片。"
+    },
+    {
+      "title": "哪些细节值得借鉴？",
+      "hint": "先选参考图，再告诉我们你喜欢它的哪里。"
+    },
+    {
+      "title": "你更倾向哪种设备表达？",
+      "hint": "在相同的任务内容下，比较平面示意与立体示意。"
+    },
+    {
+      "title": "哪套配色更适合日常操机？",
+      "hint": "在同一个工作台上试色。任务、图纸和状态保持一致。"
+    },
+    {
+      "title": "确认并提交",
+      "hint": "检查你的选择，再提交这份答卷。"
+    }
+  ],
+  "modes": {
+    "remote": {
+      "pool": 3,
+      "limit": 3
+    },
+    "interview": {
+      "pool": 5,
+      "limit": 5
+    }
+  },
+  "tags": [
+    "当前任务更突出",
+    "参数分区清楚",
+    "图纸区域够大",
+    "设备位置好理解",
+    "待处理状态好找",
+    "颜色干扰少",
+    "说不清"
+  ],
+  "palettes": [
+    {
+      "id": "blue",
+      "name": "浅灰 · 钢蓝",
+      "base": "#eaf0f6",
+      "surface": "#ffffff",
+      "accent": "#315f9b",
+      "ink": "#16283f"
+    },
+    {
+      "id": "green",
+      "name": "浅灰 · 青绿",
+      "base": "#eaf3f0",
+      "surface": "#ffffff",
+      "accent": "#167567",
+      "ink": "#193630"
+    },
+    {
+      "id": "dark",
+      "name": "深炭 · 冷蓝",
+      "base": "#192434",
+      "surface": "#222f41",
+      "accent": "#7eb2fb",
+      "ink": "#edf4ff"
+    }
+  ]
+}
