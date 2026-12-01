@@ -4,3 +4,5 @@ node_modules/
 *.sqlite-wal
 *.sqlite-journal
 .env
+.workbuddy/
+*.genie

@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS responses (
   version_id TEXT NOT NULL REFERENCES survey_versions(id),
   mode TEXT NOT NULL CHECK (mode IN ('remote','interview')),
   submission_key TEXT NOT NULL,
+  submitter_name TEXT,
   is_test INTEGER NOT NULL CHECK (is_test IN (0,1)),
   submitted_at TEXT NOT NULL,
   answers_json TEXT NOT NULL CHECK (json_valid(answers_json)),

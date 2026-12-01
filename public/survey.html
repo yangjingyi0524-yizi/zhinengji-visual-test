@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="视觉方向调研前台答题入口">
+  <title>视觉方向调研 · 填写答卷</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/survey.js" type="module"></script>
+</head>
+<body>
+  <div id="app"><main class="survey-wrap"><p>正在读取问卷…</p></main></div>
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="dialog-head">
+      <h2 id="viewer-title"></h2>
+      <button type="button" data-action="close-viewer" class="icon-button" aria-label="关闭图片浏览">×</button>
+    </div>
+    <div id="viewer-content"></div>
+  </dialog>
+  <div id="feedback" class="toast" role="status" hidden></div>
+</body>
+</html>

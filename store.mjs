@@ -1,3 +1,4 @@
+import {validFlow} from './public/flow-rules.mjs';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -25,14 +26,25 @@ export class HttpError extends Error {
 function requireValid(condition, message) {
   if (!condition) throw new HttpError(400, message);
 }
+export function normalizeSubmitterName(value, required = false) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  requireValid(!required || name.length > 0, '请填写提交者姓名');
+  requireValid(name.length <= 50 && !/[\u0000-\u001f\u007f]/.test(name), '提交者姓名无效');
+  return name;
+}
 
-export function openStore(file) {
+export function openStore(file, {cloudClient = null} = {}) {
   if (file !== ':memory:') mkdirSync(dirname(file), {recursive: true});
   const db = new DatabaseSync(file);
   db.exec(schema);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const get = (sql, ...args) => db.prepare(sql).get(...args);
   const all = (sql, ...args) => db.prepare(sql).all(...args);
+  if (!all('PRAGMA table_info(responses)').some(column => column.name === 'submitter_name')) {
+    db.exec('ALTER TABLE responses ADD COLUMN submitter_name TEXT');
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS responses_name_unique " +
+    "ON responses(version_id, submitter_name) WHERE submitter_name IS NOT NULL AND submitter_name <> ''");
 
   function transaction(work) {
     db.exec('BEGIN IMMEDIATE');
@@ -45,6 +57,117 @@ export function openStore(file) {
       throw error;
     }
   }
+
+  const useCloud = Boolean(cloudClient);
+  const answersOf = row => typeof row.answers_json === 'string' ? parse(row.answers_json) : row.answers_json;
+  const cloudRows = async (table, build) => {
+    const query = build(cloudClient.database.from(table));
+    const result = await query;
+    if (result.error) {
+      if (result.error.code === '23505') throw new HttpError(409, '该记录已存在，请勿重复提交');
+      if (result.error.code === '42501') throw new HttpError(403, '云端权限不足');
+      if (result.error.code === '42P01') throw new HttpError(500, '云端数据表尚未创建');
+      throw new HttpError(502, '云端服务暂不可用：' + (result.error.message ?? '请求失败'));
+    }
+    return result.data ?? [];
+  };
+
+  async function cloudSubmit(id, body, test, requireName) {
+    const current = version(id);
+    const response = normalizeResponse(current.config, body);
+    requireValid(safeId(body.submissionKey) && body.submissionKey.length >= 16, '提交编号无效');
+    const name = normalizeSubmitterName(body.submitterName, requireName);
+    const payload = response.answers;
+    const byKey = await cloudRows('survey_responses', query => query.select('*').eq('version_id', id).eq('submission_key', body.submissionKey));
+    if (byKey.length) {
+      const existing = byKey[0];
+      if (existing.mode !== response.mode || Boolean(existing.is_test) !== Boolean(test) ||
+          (existing.submitter_name ?? '') !== name || JSON.stringify(answersOf(existing)) !== JSON.stringify(payload)) {
+        throw new HttpError(409, '提交编号已关联另一份答卷');
+      }
+      return {id:existing.id, duplicate:true};
+    }
+    if (name) {
+      const byName = await cloudRows('survey_responses', query => query.select('id').eq('version_id', id).eq('submitter_name', name).limit(1));
+      if (byName.length) throw new HttpError(409, '该姓名已提交过答卷，请勿重复提交');
+    }
+    const row = {
+      id: randomUUID(), version_id:id, mode:response.mode, submission_key:body.submissionKey,
+      submitter_name:name || null, is_test:Boolean(test), submitted_at:now(), answers_json:payload
+    };
+    const inserted = await cloudRows('survey_responses', query => query.insert(row).select());
+    if (!inserted.length) throw new HttpError(502, '云端写入未返回结果');
+    return {id:inserted[0].id, duplicate:false};
+  }
+
+  async function cloudResponses(id, mode = '', includeTest = false) {
+    version(id);
+    requireValid(!mode || Object.hasOwn(modes, mode), '答题模式无效');
+    const rows = await cloudRows('survey_responses', query => {
+      let next = query.select('*').eq('version_id', id).order('submitted_at', {ascending:true}).order('id', {ascending:true});
+      if (mode) next = next.eq('mode', mode);
+      if (!includeTest) next = next.eq('is_test', false);
+      return next;
+    });
+    return rows.map(row => ({
+      id:row.id, versionId:row.version_id, mode:row.mode, test:Boolean(row.is_test),
+      submittedAt:row.submitted_at, submitterName:row.submitter_name ?? '', ...answersOf(row)
+    }));
+  }
+
+  async function cloudDataSnapshot(includeTest = true) {
+    const projects = all('SELECT id, name, updated_at AS updatedAt FROM projects ORDER BY updated_at DESC, id');
+    const versions = all('SELECT id, project_id AS projectId, version_no AS number, created_at AS createdAt ' +
+      'FROM survey_versions ORDER BY created_at, version_no');
+    const rows = await cloudRows('survey_responses', query => {
+      const next = query.select('*').order('submitted_at', {ascending:true}).order('id', {ascending:true});
+      return includeTest ? next : next.eq('is_test', false);
+    });
+    const versionMap = new Map(versions.map(item => [item.id, item]));
+    const projectMap = new Map(projects.map(item => [item.id, item]));
+    const responses = rows.filter(row => versionMap.has(row.version_id)).map(row => {
+      const version = versionMap.get(row.version_id);
+      const project = projectMap.get(version.projectId);
+      const answers = answersOf(row);
+      return {
+        id:row.id, versionId:row.version_id, versionNo:version.number,
+        projectId:version.projectId, projectName:project?.name ?? '',
+        mode:row.mode, test:Boolean(row.is_test), submittedAt:row.submitted_at,
+        submissionKey:row.submission_key, submitterName:row.submitter_name ?? '',
+        ...answers, raw:JSON.stringify(answers)
+      };
+    });
+    return {generatedAt:now(), includeTest:Boolean(includeTest), projects, versions, responses,
+      total:responses.length, valid:responses.filter(row => !row.test).length,
+      test:responses.filter(row => row.test).length};
+  }
+
+  async function cloudAddAsset(id, filePath, mime, bytes) {
+    const dataUrl = 'data:' + mime + ';base64,' + Buffer.from(bytes).toString('base64');
+    const inserted = await cloudRows('uploaded_assets', query => query.insert({
+      id, project_id:null, file_path:filePath, mime_type:mime, data_url:dataUrl, created_at:now()
+    }).select('id'));
+    if (!inserted.length) throw new HttpError(502, '云端素材写入未返回结果');
+    try { addAsset(id, filePath, mime); }
+    catch (error) {
+      await cloudRows('uploaded_assets', query => query.delete().eq('id', id).select('id'));
+      throw error;
+    }
+    return {id, src:'/media/' + id};
+  }
+
+  async function cloudAssetPayload(id) {
+    const rows = await cloudRows('uploaded_assets', query => query.select('mime_type, data_url').eq('id', id).limit(1));
+    if (!rows.length) return null;
+    const match = /^data:([^;]+);base64,(.+)$/.exec(rows[0].data_url ?? '');
+    if (!match) return null;
+    return {mime:match[1], buffer:Buffer.from(match[2],'base64')};
+  }
+
+  const submitAsync = (...args) => useCloud ? cloudSubmit(...args) : submit(...args);
+  const responsesAsync = (...args) => useCloud ? cloudResponses(...args) : responses(...args);
+  const dataSnapshotAsync = (...args) => useCloud ? cloudDataSnapshot(...args) : dataSnapshot(...args);
+  const addAssetAsync = (...args) => useCloud ? cloudAddAsset(...args) : addAsset(...args.slice(0,3));
 
   function asset(id) {
     return get('SELECT * FROM assets WHERE id = ?', id);
@@ -89,22 +212,34 @@ export function openStore(file) {
       return version(versionId);
     });
   }
-  function submit(id, body, test) {
+  function submit(id, body, test, requireName = false) {
     const current = version(id);
     const response = normalizeResponse(current.config, body);
     requireValid(safeId(body.submissionKey) && body.submissionKey.length >= 16, '提交编号无效');
+    const name = normalizeSubmitterName(body.submitterName, requireName);
     const payload = stringify(response.answers);
     return transaction(() => {
       const existing = get('SELECT * FROM responses WHERE version_id = ? AND submission_key = ?', id, body.submissionKey);
       if (existing) {
-        if (existing.mode !== response.mode || existing.is_test !== Number(test) || existing.answers_json !== payload) {
+        if (existing.mode !== response.mode || existing.is_test !== Number(test) ||
+            (existing.submitter_name ?? '') !== name || existing.answers_json !== payload) {
           throw new HttpError(409, '提交编号已关联另一份答卷');
         }
         return {id:existing.id, duplicate:true};
       }
+      if (name && get('SELECT 1 FROM responses WHERE version_id = ? AND submitter_name = ?', id, name)) {
+        throw new HttpError(409, '该姓名已提交过答卷，请勿重复提交');
+      }
       const responseId = randomUUID();
-      run('INSERT INTO responses VALUES (?, ?, ?, ?, ?, ?, ?)', responseId, id, response.mode,
-        body.submissionKey, Number(test), now(), payload);
+      try {
+        run('INSERT INTO responses (id, version_id, mode, submission_key, submitter_name, is_test, submitted_at, answers_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          responseId, id, response.mode, body.submissionKey, name || null, Number(test), now(), payload);
+      } catch (error) {
+        if (/UNIQUE constraint failed/.test(error.message) && /submitter_name/.test(error.message)) {
+          throw new HttpError(409, '该姓名已提交过答卷，请勿重复提交');
+        }
+        throw error;
+      }
       return {id:responseId, duplicate:false};
     });
   }
@@ -114,8 +249,28 @@ export function openStore(file) {
     return all('SELECT * FROM responses WHERE version_id = ? AND (? = \'\' OR mode = ?) AND (? = 1 OR is_test = 0) ORDER BY submitted_at, id',
       id, mode, mode, Number(includeTest)).map(row => ({
         id:row.id, versionId:row.version_id, mode:row.mode, test:Boolean(row.is_test),
-        submittedAt:row.submitted_at, ...parse(row.answers_json)
+        submittedAt:row.submitted_at, submitterName:row.submitter_name ?? '', ...parse(row.answers_json)
       }));
+  }
+
+  // 后台数据总表：跨项目、跨版本返回全部答卷，列名随 answers_json 内容自然扩展。
+  function dataSnapshot(includeTest = true) {
+    const projects = all('SELECT id, name, updated_at AS updatedAt FROM projects ORDER BY updated_at DESC, id');
+    const versions = all('SELECT id, project_id AS projectId, version_no AS number, created_at AS createdAt ' +
+      'FROM survey_versions ORDER BY created_at, version_no');
+    const rows = all(`SELECT r.*, v.version_no AS version_no, v.project_id AS project_id, p.name AS project_name
+      FROM responses r JOIN survey_versions v ON v.id = r.version_id JOIN projects p ON p.id = v.project_id
+      WHERE ? = 1 OR r.is_test = 0 ORDER BY r.submitted_at, r.id`,Number(includeTest));
+    const responses = rows.map(row => ({
+      id:row.id, versionId:row.version_id, versionNo:row.version_no,
+      projectId:row.project_id, projectName:row.project_name,
+      mode:row.mode, test:Boolean(row.is_test), submittedAt:row.submitted_at,
+      submissionKey:row.submission_key, submitterName:row.submitter_name ?? '',
+      ...parse(row.answers_json), raw:row.answers_json
+    }));
+    return {generatedAt:now(), includeTest:Boolean(includeTest), projects, versions, responses,
+      total:responses.length, valid:responses.filter(row => !row.test).length,
+      test:responses.filter(row => row.test).length};
   }
 
   transaction(() => {
@@ -128,7 +283,9 @@ export function openStore(file) {
   if (!get('SELECT 1 FROM survey_versions LIMIT 1')) publish(get('SELECT id FROM projects ORDER BY updated_at LIMIT 1').id);
 
   return {
-    db, asset, addAsset, project, version, copyProject, saveDraft, publish, submit, responses,
+    db, asset, addAsset, project, version, copyProject, saveDraft, publish, submit, responses, dataSnapshot,
+    submitAsync, responsesAsync, dataSnapshotAsync, addAssetAsync,
+    assetPayload: id => useCloud ? cloudAssetPayload(id) : null,
     projects: () => all('SELECT id, name, updated_at AS updatedAt FROM projects ORDER BY updated_at DESC, id'),
     versions: id => (project(id), all('SELECT id, version_no AS number, created_at AS createdAt FROM survey_versions WHERE project_id = ? ORDER BY version_no DESC', id)),
     assetShared: id => Boolean(get('SELECT 1 FROM version_assets WHERE asset_id = ? LIMIT 1', id))
@@ -187,6 +344,8 @@ function normalizeResponse(config, value) {
   const a = value.answers;
   requireValid(isObject(a) && listOf(a.groups,config.groups.map(group => group.id),2) &&
     typeof a.noGroup === 'boolean' && (a.groups.length > 0) !== a.noGroup, '合集选择无效');
+  if (a.styleGroups !== undefined) requireValid(Array.isArray(a.styleGroups) && a.styleGroups.length === 3 && a.styleGroups.every(id => ['A','B'].includes(id)), '视觉风格选择无效');
+  if (a.flow !== undefined) requireValid(Array.isArray(a.styleGroups) && a.styleGroups.length===3 && validFlow(a.flow), '请完成全部十题，检查多选数量、滑块和原因');
   const pools = getPools(config,value.mode,a.groups);
   const shownImageIds = pools.flatMap(pool => pool.ids);
   requireValid(listOf(a.images,shownImageIds,imageLimit(config,value.mode,pools)), '选图不在当前候选范围内');
@@ -215,6 +374,8 @@ function normalizeResponse(config, value) {
     }
   }
   return {mode:value.mode, answers:{
+    ...(a.flow ? {flow:structuredClone(a.flow)} : {}),
+    ...(a.styleGroups ? {styleGroups:[...a.styleGroups]} : {}),
     groupIds:a.groups, noGroupPreference:a.noGroup, shownImageIds, shownPools:pools,
     imageIds:a.images, skippedImages:a.skipImages, reasons, marks, notes, graphic:a.graphic, palette:a.palette, role:a.role
   }};
@@ -238,10 +399,10 @@ export function summarize(config, rows) {
 }
 
 export function formatCsv(rows) {
-  const fields = ['id','versionId','mode','test','submittedAt','role','groupIds','noGroupPreference',
-    'shownImageIds','shownPools','imageIds','skippedImages','reasons','marks','notes','graphic','palette'];
+  const fields = ['id','versionId','mode','test','submittedAt','submitterName','role','groupIds','noGroupPreference',
+    'shownImageIds','shownPools','imageIds','skippedImages','reasons','marks','notes','graphic','palette','styleGroups','flow'];
   const cell = value => {
-    const text = typeof value === 'string' ? value : stringify(value);
+    const text = value == null ? '' : typeof value === 'string' ? value : stringify(value);
     const safe = /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
     return '"' + safe.replaceAll('"','""') + '"';
   };
