@@ -473,34 +473,40 @@ dialog::backdrop { background: #0b221fcc }
 }
 .zoom-button:hover { background:#e8f2ff; border-color:#2455dc }
 .flow-rejections article { position:relative }
+/* 透明全屏 dialog 负责遮罩与边缘控件；居中的固定画布负责显示图片。 */
 .zoom-dialog {
-  width:70vw; height:70vh; max-width:none; max-height:none;
-  padding:0; border:0; border-radius:0; background:transparent; color:#fff; overflow:visible;
+  position:fixed; inset:0; width:100vw; height:100vh; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; border-radius:0;
+  background:transparent; color:#fff; overflow:hidden;
 }
-.zoom-dialog::backdrop { background:rgba(8,13,22,.78) }
-.zoom-stage { width:100%; height:100%; display:grid; place-items:center }
+.zoom-dialog[open] { display:grid; place-items:center }
+.zoom-dialog::backdrop { background:rgba(12,16,22,.86) }
+.zoom-stage {
+  position:relative; width:70vw; height:70vh; overflow:hidden;
+  background:#eef1f5; box-shadow:0 24px 70px rgba(0,0,0,.5);
+}
+/* 绝对定位铺满画布：img 元素尺寸恒等于 70vw × 70vh，切换不同宽高比不抖动。 */
 .zoom-stage img {
-  width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain;
-  background:#fff; box-shadow:0 18px 60px rgba(0,0,0,.45);
+  position:absolute; inset:0; width:100%; height:100%;
+  object-fit:contain; background:transparent;
 }
 .zoom-nav,.zoom-close {
   position:absolute; z-index:2; display:grid; place-items:center; padding:0;
   border:1px solid rgba(255,255,255,.5); border-radius:50%;
   background:rgba(12,18,28,.72); color:#fff; cursor:pointer;
 }
+.zoom-nav[hidden] { display:none }
 .zoom-nav { top:50%; transform:translateY(-50%); width:52px; height:52px; font-size:34px; line-height:1 }
-.zoom-close { top:-22px; right:-22px; width:44px; height:44px; font-size:28px }
-.zoom-prev { left:-26px }
-.zoom-next { right:-26px }
+.zoom-close { top:16px; right:16px; width:40px; height:40px; font-size:26px }
+.zoom-prev { left:clamp(8px,1.6vw,24px) }
+.zoom-next { right:clamp(8px,1.6vw,24px) }
 .zoom-nav:hover,.zoom-close:hover { background:rgba(47,100,247,.9) }
-.zoom-heading,.zoom-caption { position:absolute; color:#fff; text-shadow:0 1px 5px #000; font-size:14px }
-.zoom-heading { bottom:-30px; left:0; right:0; text-align:center; opacity:.9 }
-.zoom-caption { bottom:-52px; left:0; right:0; display:flex; justify-content:center; gap:14px }
 @media (max-width:640px) {
-  .zoom-nav { width:40px; height:40px; font-size:28px }
-  .zoom-prev { left:-18px }
-  .zoom-next { right:-18px }
-  .zoom-close { top:-18px; right:-18px; width:38px; height:38px }
-  .zoom-heading,.zoom-caption { font-size:12px }
+  /* 竖屏用固定的 16:10 画布：横图更大、留白更少，切换依旧不抖动。 */
+  .zoom-stage { width:82vw; height:auto; aspect-ratio:16/10; max-height:70vh }
+  .zoom-nav { width:32px; height:32px; font-size:22px; background:rgba(12,18,28,.82) }
+  .zoom-prev { left:2px }
+  .zoom-next { right:2px }
+  .zoom-close { top:10px; right:10px; width:36px; height:36px; font-size:24px }
   .style-zoom-hint { font-size:13px; margin:-6px 0 16px }
 }

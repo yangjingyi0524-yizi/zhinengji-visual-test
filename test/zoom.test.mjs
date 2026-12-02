@@ -77,3 +77,16 @@ test('选择类图片使用独立放大按钮，纯展示图直接点击放大',
     await cleanup();
   }
 });
+
+test('放大层使用固定画布与右上角关闭，不再渲染底部说明文字',async()=>{
+  const [source,css] = await Promise.all([
+    readFile(join(process.cwd(),'public','zoom.mjs'),'utf8'),
+    readFile(join(process.cwd(),'public','styles.css'),'utf8')
+  ]);
+  assert.ok(!source.includes('zoom-heading') && !source.includes('zoom-caption'));
+  assert.ok(source.includes('zoom-status') && source.includes('sr-only'));
+  assert.match(css,/\.zoom-stage\s*\{[^}]*width:70vw; height:70vh/);
+  assert.match(css,/\.zoom-stage img\s*\{[^}]*object-fit:contain/);
+  assert.match(css,/\.zoom-close\s*\{[^}]*right:/);
+  assert.match(css,/\.zoom-prev\s*\{[^}]*left:/);
+});

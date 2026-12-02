@@ -1,4 +1,5 @@
-// 答卷图片放大查看：遮罩 + 70% 视口的查看区 + 本题范围内左右切换。
+// 答卷图片放大查看：全屏遮罩 + 70% 视口的固定画布 + 本题范围内左右切换。
+// 画布尺寸恒定、图片等比 contain，切换不同宽高比的图片不会忽大忽小。
 // 与后台「大图浏览」dialog 完全独立，避免影响原有的打点/选择行为。
 let shared = null;
 let keysInstalled = false;
@@ -8,18 +9,15 @@ function create() {
   dialog.className = 'zoom-dialog';
   dialog.setAttribute('aria-label','图片放大查看');
   dialog.innerHTML =
-    '<div class="zoom-stage"><img alt=""></div>' +
-    '<p class="zoom-heading"></p>' +
+    '<div class="zoom-stage"><img alt="" draggable="false"></div>' +
     '<button type="button" class="zoom-close" data-action="zoom-close" aria-label="关闭放大查看">×</button>' +
     '<button type="button" class="zoom-nav zoom-prev" data-action="zoom-prev" aria-label="上一张">‹</button>' +
     '<button type="button" class="zoom-nav zoom-next" data-action="zoom-next" aria-label="下一张">›</button>' +
-    '<p class="zoom-caption"><span class="zoom-label"></span><span class="zoom-counter"></span></p>';
+    '<span class="zoom-status sr-only" role="status"></span>';
   document.body.append(dialog);
 
   const image = dialog.querySelector('.zoom-stage img');
-  const heading = dialog.querySelector('.zoom-heading');
-  const label = dialog.querySelector('.zoom-label');
-  const counter = dialog.querySelector('.zoom-counter');
+  const status = dialog.querySelector('.zoom-status');
   const previous = dialog.querySelector('.zoom-prev');
   const next = dialog.querySelector('.zoom-next');
   let items = [];
@@ -30,11 +28,17 @@ function create() {
     if (!item) return;
     image.src = item.src;
     image.alt = item.label;
-    label.textContent = item.label;
-    heading.textContent = item.heading ?? '图片放大查看';
-    counter.textContent = items.length > 1 ? `${index+1} / ${items.length}` : '1 / 1';
+    // 底部不再显示文字（会遮挡图片）；计数与图名只提供给读屏软件。
+    status.textContent = `${item.heading ?? '图片放大查看'} · ${index+1} / ${items.length} · ${item.label}`;
     previous.hidden = items.length < 2;
     next.hidden = items.length < 2;
+    // 预取相邻图片，切换时不会先闪一下空白。
+    if (items.length > 1) {
+      for (const offset of [-1,1]) {
+        const neighbour = items[(index + offset + items.length) % items.length];
+        if (neighbour?.src) { const preload = new Image(); preload.src = neighbour.src; }
+      }
+    }
   }
   function move(offset) {
     if (!dialog.open || items.length < 2) return;
@@ -45,17 +49,16 @@ function create() {
     items = list.filter(item => item && item.src).map(item => ({...item,heading:title}));
     if (!items.length) return;
     index = Math.min(Math.max(0,Number(start) || 0),items.length - 1);
+    dialog.setAttribute('aria-label',title);
     render();
     if (!dialog.open) dialog.showModal();
     dialog.querySelector('.zoom-close').focus({preventScroll:true});
   }
   function close() { if (dialog.open) dialog.close(); }
 
+  // dialog 铺满视口且透明，点击其空白区域即点到了遮罩；画布与按钮不关闭。
   dialog.addEventListener('click',event => {
-    if (event.target !== dialog) return;
-    const box = dialog.getBoundingClientRect();
-    if (event.clientX < box.left || event.clientX > box.right ||
-        event.clientY < box.top || event.clientY > box.bottom) close();
+    if (event.target === dialog) close();
   });
   document.addEventListener('keydown',event => {
     if (!dialog.open) return;
