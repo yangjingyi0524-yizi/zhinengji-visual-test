@@ -1,4 +1,4 @@
-import {validFlow} from './public/flow-rules.mjs';
+import {validFlow,rejectionOtherTag,visualFactorGroups,visualFactorsUnsureLabel} from './public/flow-rules.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -12,6 +12,35 @@ const now = () => new Date().toISOString();
 const parse = JSON.parse;
 const stringify = JSON.stringify;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+// 第10题的原因现在是一份统一答案（标签 + 手写说明）；后台展示与导出时拼接成可读文本，
+// 兼容旧版按图片逐条填写的答卷。
+// 第4/8题的新答案按稳定英文 ID 保存；后台展示时翻译为中文，并明确区分
+// 「具体描述未填」与「整体感觉喜欢，说不清具体哪里」。旧版分类原样可读。
+function flowFactorText(value,legacy) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return Array.isArray(legacy) && legacy.length ? '旧版分类：'+legacy.join('、') : '';
+  }
+  if (value.unsure) return visualFactorsUnsureLabel;
+  return (value.selectedCategories ?? []).map(id => {
+    const group = visualFactorGroups.find(item => item.id===id);
+    if (!group) return String(id);
+    const tags = Array.isArray(value.descriptions?.[id]) ? value.descriptions[id].map(tag =>
+      group.descriptions.find(item => item.id===tag)?.label ?? String(tag)) : [];
+    return group.label+'：'+(tags.length ? tags.join('、') : '具体描述未填');
+  }).join('；');
+}
+function flowReasonText(flow) {
+  if (!isObject(flow)) return '';
+  if (flow.noRejection) return '没有无法接受的风格';
+  const parts = Array.isArray(flow.rejectionTags) ? flow.rejectionTags.filter(tag => tag !== rejectionOtherTag) : [];
+  if (typeof flow.rejectionNote === 'string' && flow.rejectionNote.trim()) parts.push('其他原因：' + flow.rejectionNote.trim());
+  if (isObject(flow.rejectionReasons)) {
+    for (const [id,text] of Object.entries(flow.rejectionReasons)) {
+      if (typeof text === 'string' && text.trim()) parts.push(id + '：' + text.trim());
+    }
+  }
+  return parts.join('、');
+}
 const validText = (value, max, required = true) =>
   typeof value === 'string' && value.length <= max && (!required || value.trim().length > 0);
 const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value);
@@ -135,7 +164,10 @@ export function openStore(file, {cloudClient = null} = {}) {
         projectId:version.projectId, projectName:project?.name ?? '',
         mode:row.mode, test:Boolean(row.is_test), submittedAt:row.submitted_at,
         submissionKey:row.submission_key, submitterName:row.submitter_name ?? '',
-        ...answers, raw:JSON.stringify(answers)
+        ...answers, flowRejectionReason:flowReasonText(answers.flow),
+        flowFactorsQ4:flowFactorText(answers.flow?.visualFactors?.q4,answers.flow?.controlFactors),
+        flowFactorsQ8:flowFactorText(answers.flow?.visualFactors?.q8,answers.flow?.monitoringFactors),
+        raw:JSON.stringify(answers)
       };
     });
     return {generatedAt:now(), includeTest:Boolean(includeTest), projects, versions, responses,
@@ -262,13 +294,19 @@ export function openStore(file, {cloudClient = null} = {}) {
     const rows = all(`SELECT r.*, v.version_no AS version_no, v.project_id AS project_id, p.name AS project_name
       FROM responses r JOIN survey_versions v ON v.id = r.version_id JOIN projects p ON p.id = v.project_id
       WHERE ? = 1 OR r.is_test = 0 ORDER BY r.submitted_at, r.id`,Number(includeTest));
-    const responses = rows.map(row => ({
-      id:row.id, versionId:row.version_id, versionNo:row.version_no,
-      projectId:row.project_id, projectName:row.project_name,
-      mode:row.mode, test:Boolean(row.is_test), submittedAt:row.submitted_at,
-      submissionKey:row.submission_key, submitterName:row.submitter_name ?? '',
-      ...parse(row.answers_json), raw:row.answers_json
-    }));
+    const responses = rows.map(row => {
+      const answers = parse(row.answers_json);
+      return {
+        id:row.id, versionId:row.version_id, versionNo:row.version_no,
+        projectId:row.project_id, projectName:row.project_name,
+        mode:row.mode, test:Boolean(row.is_test), submittedAt:row.submitted_at,
+        submissionKey:row.submission_key, submitterName:row.submitter_name ?? '',
+        ...answers, flowRejectionReason:flowReasonText(answers.flow),
+        flowFactorsQ4:flowFactorText(answers.flow?.visualFactors?.q4,answers.flow?.controlFactors),
+        flowFactorsQ8:flowFactorText(answers.flow?.visualFactors?.q8,answers.flow?.monitoringFactors),
+        raw:row.answers_json
+      };
+    });
     return {generatedAt:now(), includeTest:Boolean(includeTest), projects, versions, responses,
       total:responses.length, valid:responses.filter(row => !row.test).length,
       test:responses.filter(row => row.test).length};
@@ -401,11 +439,16 @@ export function summarize(config, rows) {
 
 export function formatCsv(rows) {
   const fields = ['id','versionId','mode','test','submittedAt','submitterName','role','groupIds','noGroupPreference',
-    'shownImageIds','shownPools','imageIds','skippedImages','reasons','marks','notes','graphic','palette','styleGroups','flow'];
+    'shownImageIds','shownPools','imageIds','skippedImages','reasons','marks','notes','graphic','palette','styleGroups','flow',
+    'flowRejectionReason','flowFactorsQ4','flowFactorsQ8'];
   const cell = value => {
     const text = value == null ? '' : typeof value === 'string' ? value : stringify(value);
     const safe = /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
     return '"' + safe.replaceAll('"','""') + '"';
   };
-  return '\uFEFF' + [fields.join(','), ...rows.map(row => fields.map(key => cell(row[key])).join(','))].join('\r\n') + '\r\n';
+  return '\uFEFF' + [fields.join(','), ...rows.map(row => fields.map(key =>
+    cell(key === 'flowRejectionReason' ? flowReasonText(row.flow) :
+      key === 'flowFactorsQ4' ? flowFactorText(row.flow?.visualFactors?.q4,row.flow?.controlFactors) :
+      key === 'flowFactorsQ8' ? flowFactorText(row.flow?.visualFactors?.q8,row.flow?.monitoringFactors) :
+      row[key])).join(','))].join('\r\n') + '\r\n';
 }

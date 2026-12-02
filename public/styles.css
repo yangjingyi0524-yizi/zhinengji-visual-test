@@ -110,7 +110,6 @@ img { display: block; width: 100% }
 .style-preview-a { grid-template-columns: 1071fr 599fr }
 .style-preview-b { grid-template-columns: 959fr 711fr }
 .style-image { position: relative; min-width: 0; overflow: hidden }
-.style-preview-a .style-image { border: 1px solid #000 }
 .style-image img { position: absolute; max-width: none }
 .style-preview-a .style-image-1 img { width: 138.05%; height: 121.23%; left: -18.98%; top: -10.62% }
 .style-preview-a .style-image-2 img { width: 245.47%; height: 120.67%; left: -111.71%; top: -10.41% }
@@ -281,24 +280,72 @@ dialog::backdrop { background: #0b221fcc }
   .data-card strong { font-size: 18px }
   .data-filters { gap: 7px }
 }
+
+/* 后台 · 题目分析（零依赖 SVG 饼图 + 条形图） */
+.analysis-cards .data-card strong { color:#2f64f7 }
+.analysis-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr)); gap:14px; align-items:start }
+.analysis-card { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:16px 18px; min-width:0 }
+.analysis-card header h2 { margin:0 0 4px; font-size:16px }
+.analysis-card header p { margin:0 0 14px; font-size:12px; color:var(--muted) }
+.analysis-card > .subtle { margin:12px 0 0; font-size:12px }
+.analysis-card h3,.analysis-sub h3 { font-size:13px; margin:18px 0 8px; color:var(--ink) }
+.analysis-sub { border-top:1px solid var(--line); margin-top:16px; padding-top:2px }
+.chart-pie-wrap { display:flex; align-items:center; flex-wrap:wrap; gap:18px }
+.chart-pie { width:132px; height:132px; flex:none }
+.chart-legend { list-style:none; margin:0; padding:0; display:grid; gap:8px; font-size:13px; min-width:160px }
+.chart-legend li { display:flex; align-items:center; gap:8px }
+.chart-legend i { width:12px; height:12px; border-radius:3px; flex:none }
+.chart-legend strong { margin-left:auto; font-weight:600; color:var(--muted); font-size:12px }
+.chart-bars { display:grid; gap:7px }
+.chart-row { display:grid; grid-template-columns:minmax(110px,1.1fr) minmax(60px,1.6fr) auto; gap:9px; align-items:center; font-size:12px }
+.chart-row:has(.chart-thumb) { grid-template-columns:44px minmax(100px,1fr) minmax(50px,1.2fr) auto }
+.chart-thumb { width:44px; height:30px; object-fit:contain; background:var(--wash); border:1px solid var(--line) }
+.chart-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink) }
+.chart-track { display:block; height:10px; border-radius:6px; background:var(--wash); overflow:hidden }
+.chart-track i { display:block; height:100%; border-radius:inherit }
+.chart-value { white-space:nowrap; color:var(--muted); font-size:11px }
+.chart-axes { display:grid; gap:11px }
+.chart-axis { display:grid; grid-template-columns:minmax(80px,auto) minmax(48px,1fr) minmax(80px,1.6fr) minmax(48px,1fr) 34px; gap:8px; align-items:center; font-size:11px; color:var(--muted) }
+.chart-axis-name { color:var(--ink); font-size:12px }
+.chart-axis-left { text-align:right }
+.chart-axis-track { position:relative; height:10px; background:linear-gradient(90deg,#dbe6ff,#f3f6ff,#ffe3e6); border-radius:6px }
+.chart-axis-track::after { content:''; position:absolute; left:50%; top:-3px; width:1px; height:16px; background:#9aa5b5 }
+.chart-axis-track i { position:absolute; top:-3px; width:8px; height:16px; border-radius:3px; background:#2f64f7; transform:translateX(-50%) }
+.chart-axis strong { text-align:right; color:#2f64f7 }
+.analysis-notes { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; font-size:12px }
+.analysis-notes summary { cursor:pointer; color:#2f64f7; font-weight:600 }
+.analysis-notes p { margin:8px 0; color:var(--ink) }
+@media (max-width: 700px) {
+  .analysis-grid { grid-template-columns:1fr }
+  .chart-row { grid-template-columns:minmax(90px,1fr) minmax(50px,1fr) auto }
+  .chart-row:has(.chart-thumb) { grid-template-columns:36px minmax(70px,1fr) minmax(40px,1fr) auto }
+  .chart-thumb { width:36px; height:26px }
+  .chart-axis { grid-template-columns:1fr 34px }
+  .chart-axis-left,.chart-axis-right,.chart-axis-track { display:none }
+}
 /* Expanding reference strips: the image keeps a fixed height and its natural width,
    so hovering widens the visible strip instead of zooming the image itself.
-   The expanded width is computed per image from its intrinsic aspect ratio. */
+   Only flex-basis is animated (flex-grow stays 0), so the strip goes straight from
+   its narrow width to the image's own width — no overshoot / rebound jitter. */
 .style-preview { display:flex }
-.style-image { flex:var(--rest-flex,1 1 0%); background:#edf0f4; transition:flex .55s cubic-bezier(.22,.8,.25,1) }
-.style-image:first-child { flex:var(--rest-flex,1.78 1 0%) }
-.style-preview .style-image { display:flex; justify-content:center }
+.style-preview .style-image {
+  flex:0 1 var(--rest-w,30%); min-width:var(--min-w,88px);
+  display:flex; justify-content:center; background:#edf0f4;
+  transition:flex-basis .45s cubic-bezier(.22,.61,.36,1);
+  outline:none;
+}
 .style-preview .style-image img { position:static; width:auto; max-width:none; height:100%; object-fit:contain }
-.style-preview .style-image:focus { outline:2px solid #2f64f7; outline-offset:2px }
+/* 图片加载完成前按占位比例测量，这段时间内不做过渡，避免载入瞬间宽度跳动。 */
+.style-preview.is-measuring .style-image { transition:none }
+/* 点击放大只是打开大图，不产生常驻的「已选中」描边；键盘焦点仍保留内侧提示。 */
+.style-preview .style-image:focus-visible { box-shadow:inset 0 0 0 2px #2f64f7 }
 .style-confirm-pair { padding-left:0; gap:24px }
 .style-back { background:#e5e6eb; color:#0009 }
 .style-back:hover { background:#d9dbe2 }
-.style-triple .style-image:first-child { flex:var(--rest-flex,1.92 1 0%) }
 @media (hover:hover) and (min-width:641px) {
-  /* --image-w = 固定高度 × 原图宽高比；--rest-w 保证窄图不缩回去，
+  /* --image-w = 固定高度 × 原图宽高比；--rest-w 是静止宽度，
      --max-w 给其余图条留出可见空间。全部由答题引擎按图片实际尺寸设置。 */
-  .style-preview:has(.style-image:is(:hover,:focus)) .style-image { flex:1 1 0 }
-  .style-preview:has(.style-image:is(:hover,:focus)) .style-image:is(:hover,:focus) {
+  .style-preview:has(.style-image:hover) .style-image:hover {
     flex:0 0 clamp(var(--rest-w,30%),var(--image-w,60%),var(--max-w,75%));
   }
 }
@@ -315,6 +362,7 @@ dialog::backdrop { background: #0b221fcc }
 /* Ten-question survey, continuing the blue Figma comparison screens. */
 .flow-question { padding-top:52px; padding-bottom:64px; color:#16191f }
 .flow-question h1 { font-size:clamp(24px,2.1vw,38px); line-height:1.5; margin-bottom:14px; max-width:1500px }
+.flow-question h1:focus { outline:none } /* 换题后程序化聚焦仅用于读屏播报，不显示焦点框 */
 .flow-progress { display:flex; gap:24px; align-items:center; color:#6b7180; margin-bottom:30px; font-size:15px }
 .flow-progress>div { height:4px; background:#e5e6eb; width:220px }
 .flow-progress i { display:block; height:100%; background:#2f64f7 }
@@ -344,6 +392,38 @@ dialog::backdrop { background: #0b221fcc }
 .flow-option input { width:22px; height:22px; accent-color:#2f64f7; flex:none }
 .flow-option strong { font-size:18px; font-weight:400 }
 .flow-option small { display:block; font-size:14px; color:#6b7180; margin-top:5px }
+/* 第4/8题关键要素：勾选即展开、单项展开、280ms 高度过渡，控件全部直角。 */
+.factor-reasons { max-width:1200px; margin-top:8px }
+.factor-title { font-size:18px; font-weight:400; margin:0 0 6px }
+.factor-instruction { font-size:15px; color:#69707c; margin:0 0 16px }
+.factor-groups { display:grid; gap:8px }
+.factor-row { border:1px solid #c9cdd4; background:white; border-radius:0; overflow:hidden }
+.factor-row[data-selected=true] { border-color:#2f64f7 }
+.factor-rowhead { display:flex; align-items:center; gap:8px; min-height:48px; padding:8px 14px }
+.factor-label { display:flex; align-items:center; gap:10px; flex:1; min-width:0; font-size:17px; cursor:pointer }
+.factor-label input { width:20px; height:20px; margin:0; flex:none; accent-color:#2f64f7 }
+.factor-toggle { display:grid; place-items:center; flex:none; min-width:32px; min-height:32px; padding:5px; border:0; border-radius:0; background:transparent; color:#2f64f7; cursor:pointer }
+.factor-row:not([data-selected=true]) .factor-toggle { display:none }
+.factor-chevron { display:block; width:8px; height:8px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); transition:transform 280ms cubic-bezier(.22,1,.36,1) }
+.factor-toggle[data-open=true] .factor-chevron { transform:rotate(225deg) }
+.factor-detail { display:grid; grid-template-rows:0fr; transition:grid-template-rows 280ms cubic-bezier(.22,1,.36,1) }
+.factor-detail[data-open=true] { grid-template-rows:1fr }
+.factor-detail-inner { min-height:0; overflow:hidden; visibility:hidden; transition:visibility 280ms }
+.factor-detail[data-open=true] .factor-detail-inner { visibility:visible }
+.factor-detail-content { padding:0 14px 14px 44px }
+.factor-detail-content p { font-size:13px; color:#69707c; margin:0 0 10px }
+.factor-chips { display:flex; flex-wrap:wrap; gap:8px }
+.factor-chip { min-height:36px; padding:6px 12px; border:1px solid #c9cdd4; border-radius:0; background:white; color:#30363f; font-size:14px; line-height:1.4; cursor:pointer }
+.factor-chip:not(:disabled):hover { background:#e8f2ff; border-color:#2f64f7; color:#2f64f7 }
+.factor-chip[aria-pressed=true] { background:#e8f2ff; border-color:#2f64f7; color:#2f64f7 }
+.factor-chip:disabled { opacity:.45; cursor:default }
+.factor-unsure { display:flex; align-items:center; gap:10px; margin-top:16px; font-size:17px; cursor:pointer }
+.factor-unsure input { width:20px; height:20px; margin:0; accent-color:#2f64f7 }
+.factor-footer { margin:8px 0 0; font-size:13px; color:#69707c }
+@media(prefers-reduced-motion:reduce) {
+ .factor-detail,.factor-detail-inner,.factor-chevron { transition:none }
+}
+@media(pointer:coarse) { .factor-chip,.factor-toggle { min-height:44px } }
 .flow-count { margin:16px 0; color:#58677c }
 .flow-text-button { border:1px solid #c9cdd4; background:white; padding:10px 18px; min-height:44px; color:#2f64f7 }
 .flow-text-button[aria-pressed=true] { background:#e8f2ff; border-color:#2f64f7 }
@@ -361,15 +441,28 @@ dialog::backdrop { background: #0b221fcc }
 .flow-reject-option .flow-option-label { padding:10px; font-size:15px; text-align:center }
 .flow-rejections article:nth-child(3n+2) .flow-placeholder { background:#e2e0ed }
 .flow-rejections article:nth-child(3n) .flow-placeholder { background:#dee8e1 }
-.flow-reasons { max-width:1000px; display:grid; gap:18px; margin-top:28px }
-.flow-reasons label { display:grid; gap:10px; font-size:17px }
+/* 第10题：所有选中图片共用一份原因答案，分类标签多选 + 「其他原因」手写说明。 */
+.flow-reasons { max-width:1200px; margin-top:32px; padding:22px 24px 8px; border:1px solid #e5e6eb; background:#fafbfd }
+.flow-reasons-title { font-size:18px; font-weight:400; margin:0 0 18px; color:#16191f }
+.flow-reason-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 24px }
+.flow-reason-group { margin:0; padding:0 0 14px; border:0; border-bottom:1px solid #eceef2; min-width:0 }
+.flow-reason-group legend { padding:0 0 10px; font-size:15px; color:#58677c }
+.flow-reason-chips { display:flex; flex-wrap:wrap; gap:8px }
+.flow-reason-chip {
+  min-height:36px; padding:6px 14px; border:1px solid #c9cdd4; border-radius:0;
+  background:white; color:#30363f; font-size:14px; line-height:1.4; cursor:pointer;
+}
+.flow-reason-chip:not(:disabled):hover { background:#e8f2ff; border-color:#2f64f7; color:#2f64f7 }
+.flow-reason-chip[aria-pressed=true] { background:#e8f2ff; color:#2f64f7; border-color:#2f64f7 }
+.flow-reason-chip:disabled { opacity:.45; cursor:default }
+.flow-note { display:grid; gap:10px; margin-top:18px; font-size:15px; color:#30363f }
 .flow-reasons textarea { width:100%; padding:14px; resize:vertical; border:1px solid #c9cdd4; background:white; border-radius:0; color:#16191f }
 .flow-question .survey-summary { max-width:1100px; border-radius:0; border-color:#c9cdd4 }
 .flow-question .survey-summary>div { grid-template-columns:240px minmax(0,1fr) }
 .flow-question .field input { background:white; border-color:#c9cdd4; border-radius:0; min-height:48px }
 @media(max-width:800px) {
  .flow-rejections { grid-template-columns:repeat(3,minmax(0,1fr)) }
- .flow-factors { grid-template-columns:1fr }
+ .flow-factors,.flow-reason-groups { grid-template-columns:1fr }
  .flow-references { gap:12px }
 }
 @media(max-width:640px) {
@@ -379,12 +472,16 @@ dialog::backdrop { background: #0b221fcc }
  .flow-references,.flow-comparison { grid-template-columns:1fr }
  .flow-reference-images { height:220px }
  .flow-rejections { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+ .flow-reasons { padding:16px 14px 6px }
  .flow-axis { padding:14px }
  .flow-axis-control { grid-template-columns:68px minmax(0,1fr) 68px; gap:8px; font-size:13px }
  .flow-axis label { font-size:16px }
  .flow-axis output { font-size:12px }
  .flow-question .survey-summary>div { grid-template-columns:1fr; gap:5px }
  .flow-question .style-confirm { margin-top:28px }
+ .factor-rowhead { padding:8px 10px }
+ .factor-detail-content { padding-left:10px }
+ .factor-label,.factor-unsure { font-size:15px }
 }
 /* Fixed comparison-image slots for each end of the tendency sliders. */
 .flow-axis-visual { display:grid; grid-template-columns:180px minmax(0,1fr) 180px; gap:28px; align-items:center }
@@ -429,7 +526,8 @@ dialog::backdrop { background: #0b221fcc }
 }
 .style-scroll {
   min-width:0; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
-  scrollbar-gutter:stable; padding-right:4px;
+  /* 左右留出描边空间，避免控件聚焦/激活态被滚动容器的 overflow 裁掉。 */
+  scrollbar-gutter:stable; padding:0 7px;
 }
 /* 窄屏下不让固定宽度的选项卡或参考图把网格列撑出视口。 */
 .style-tiles,.style-preview,.style-image,.style-tile { min-width:0 }
@@ -467,11 +565,13 @@ dialog::backdrop { background: #0b221fcc }
 .zoomable { cursor:zoom-in }
 .style-zoom-hint { color:#6b7180; font-size:14px; margin:-8px 0 22px }
 .zoom-button {
-  position:absolute; z-index:2; top:10px; right:10px; min-height:32px; padding:4px 10px;
+  position:absolute; z-index:2; top:10px; right:10px; width:40px; height:40px; padding:6px; display:grid; place-items:center;
   font-size:13px; line-height:1.4; border:1px solid #2f64f7; border-radius:6px;
   background:rgba(255,255,255,.94); color:#2f64f7; box-shadow:0 2px 8px rgba(0,0,0,.18);
 }
 .zoom-button:hover { background:#e8f2ff; border-color:#2455dc }
+.zoom-button img { width:28px; height:28px; display:block; pointer-events:none }
+@media(pointer:coarse) { .zoom-button { width:44px; height:44px } }
 .flow-rejections article { position:relative }
 /* 透明全屏 dialog 负责遮罩与边缘控件；居中的固定画布负责显示图片。 */
 .zoom-dialog {
@@ -485,7 +585,7 @@ dialog::backdrop { background: #0b221fcc }
   position:relative; width:84vw; height:84vh; overflow:hidden;
   background:#eef1f5; box-shadow:0 24px 70px rgba(0,0,0,.5);
 }
-/* 绝对定位铺满画布：img 元素尺寸恒等于 70vw × 70vh，切换不同宽高比不抖动。 */
+/* 绝对定位铺满画布：img 元素尺寸恒等于 84vw × 84vh，切换不同宽高比不抖动。 */
 .zoom-stage img {
   position:absolute; inset:0; width:100%; height:100%;
   object-fit:contain; background:transparent;
@@ -510,3 +610,23 @@ dialog::backdrop { background: #0b221fcc }
   .zoom-close { top:10px; right:10px; width:36px; height:36px; font-size:24px }
   .style-zoom-hint { font-size:13px; margin:-6px 0 16px }
 }
+
+/* 前台统一主题色：焦点 / 选中 / 激活态一律使用 #2f64f7，
+   不再继承后台工作台的绿色 --accent。输入框的激活态画在自身边框上，
+   不会被滚动容器裁切，也不会盖住题目标签。 */
+.style-question :is(button,input,textarea,select,a):focus-visible {
+  outline:2px solid #2f64f7; outline-offset:2px;
+}
+.style-question :is(.button,.pill,.icon-button):not(:disabled):hover {
+  background:#e8f2ff; border-color:#2f64f7;
+}
+.style-question .pill[aria-pressed=true] {
+  background:#e8f2ff; color:#2f64f7; border-color:#2f64f7;
+}
+.style-question .plain { color:#2f64f7 }
+.style-question .field input:focus,
+.style-question .flow-reasons textarea:focus {
+  outline:none; border-color:#2f64f7; box-shadow:0 0 0 1px #2f64f7;
+}
+.style-question .field input,
+.style-question .flow-reasons textarea { transition:border-color .15s,box-shadow .15s }

@@ -4,11 +4,12 @@ import { mkdir, stat, writeFile, unlink } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 import { formatCsv, HttpError, openStore, summarize } from './store.mjs';
 import { cloud as cloudSdk } from './cloud.mjs';
 import { modes } from './public/survey-rules.mjs';
+import {dateRangeError,inSubmissionRange} from './public/date-range.mjs';
 import cloudConfig from './cloud-config.json' with {type:'json'};
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +25,8 @@ const allowedTypes = new Map([
   ['/admin.js','text/javascript; charset=utf-8'], ['/survey.js','text/javascript; charset=utf-8'],
   ['/shared.mjs','text/javascript; charset=utf-8'], ['/survey.mjs','text/javascript; charset=utf-8'],
   ['/admin.mjs','text/javascript; charset=utf-8'], ['/data-table.mjs','text/javascript; charset=utf-8'],
+  ['/analysis.mjs','text/javascript; charset=utf-8'],
+  ['/date-range.mjs','text/javascript; charset=utf-8'],
   ['/survey-rules.mjs','text/javascript; charset=utf-8'],
   ['/zoom.mjs','text/javascript; charset=utf-8'], ['/zoom-items.mjs','text/javascript; charset=utf-8']
 ]);
@@ -31,49 +34,6 @@ const bundledImageTypes = new Map([
   ['png','image/png'], ['svg','image/svg+xml'], ['webp','image/webp'], ['jpg','image/jpeg']
 ]);
 const testOnlyMessage = '管理操作请在运行服务的电脑上使用 localhost 打开';
-
-function verifyAdminPassword(provided) {
-  const expected = process.env.ADMIN_PASSWORD;
-  if (!expected || typeof provided !== 'string') return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a,b);
-}
-
-function hasAdminCredential(req) {
-  const cookies = req.headers.cookie ?? '';
-  const match = /(?:^|;\s*)admin_key=([^;]+)/.exec(cookies);
-  if (match) {
-    try { if (verifyAdminPassword(decodeURIComponent(match[1]))) return true; } catch {}
-  }
-  const header = req.headers.authorization ?? '';
-  const basic = /^Basic\s+([A-Za-z0-9+/]+={0,2})$/i.exec(header);
-  if (!basic) return false;
-  let decoded;
-  try { decoded = Buffer.from(basic[1],'base64').toString('utf8'); } catch { return false; }
-  const separator = decoded.indexOf(':');
-  return separator >= 0 && verifyAdminPassword(decoded.slice(separator + 1));
-}
-
-const adminLoginPage = `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>后台登录 · 视觉方向调研</title><link rel="stylesheet" href="/styles.css">
-<style>body{display:grid;place-items:center;min-height:100vh;background:#f6f7fb;font-family:system-ui,sans-serif}
-.login{background:#fff;padding:28px 32px;border-radius:14px;box-shadow:0 12px 40px #1d234014;width:min(360px,90vw)}
-.login h1{font-size:20px;margin:0 0 8px}.login p{color:#697083;font-size:13px;margin:0 0 20px}
-.login input{width:100%;padding:10px 12px;border:1px solid #d6dae4;border-radius:8px;font-size:14px;box-sizing:border-box}
-.login button{width:100%;margin-top:14px;padding:10px;border:0;border-radius:8px;background:#2f6fed;color:#fff;font-size:14px;cursor:pointer}
-.login .error{color:#c93838;font-size:13px;margin-top:12px;min-height:18px}</style></head>
-<body><form class="login" id="form"><h1>后台登录</h1><p>输入访问口令后可管理题目、素材与答卷数据。</p>
-<input type="password" id="password" placeholder="访问口令" autocomplete="current-password" required>
-<button type="submit">进入后台</button><div class="error" id="error"></div></form>
-<script>document.querySelector('#form').addEventListener('submit',async event=>{
-  event.preventDefault();const error=document.querySelector('#error');error.textContent='';
-  try{const response=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({password:document.querySelector('#password').value})});
-    if(!response.ok)throw new Error((await response.json()).error||'登录失败');
-    location.href='/admin';}catch(e){error.textContent=e.message}
-});</script></body></html>`;
 
 function respond(res, status, data, type = 'application/json; charset=utf-8', headers = {}) {
   res.writeHead(status, {'Content-Type':type, ...headers});
@@ -126,6 +86,23 @@ async function fileResponse(res, file, type, cache = false) {
   stream.pipe(res);
 }
 
+// 题库图片文件名固定但内容会被整体覆盖：用 size+mtime 生成 ETag，浏览器每次重验，
+// 命中 304 时直接复用已解码图片，既不会闪，也不会因为强缓存用到旧图。
+async function bundledImageResponse(res, file, type, req) {
+  const details = await stat(file).catch(() => null);
+  if (!details?.isFile()) throw new HttpError(404,'文件不存在');
+  const etag = 'W/"' + details.size.toString(16) + '-' + Math.floor(details.mtimeMs).toString(16) + '"';
+  const headers = {'Content-Type':type,'Cache-Control':'no-cache','ETag':etag};
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304,headers);
+    return res.end();
+  }
+  res.writeHead(200,{...headers,'Content-Length':details.size});
+  const stream = createReadStream(file);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+}
+
 export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), dataPath = dirname(databasePath), lan = false, cloud = false, cloudClient = null, publicOrigin = process.env.PUBLIC_ORIGIN ?? cloudConfig.endpoint} = {}) {
   const store = openStore(databasePath,{cloudClient});
   const allowedHosts = new Set(localhost);
@@ -135,7 +112,7 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
     }
   }
   const server = createServer(async (req,res) => {
-    res.setHeader('X-Survey-Release','2026-12-02-submit-v3');
+    res.setHeader('X-Survey-Release','2026-12-02-factor-memory-v5');
     res.setHeader('X-Survey-Runtime',cloud ? 'cloud' : 'local');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Cache-Control','no-store');
@@ -150,27 +127,10 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
       if (url.origin !== origin.origin) throw new HttpError(400,'访问地址无效');
       const path = url.pathname;
       const method = req.method;
-      const admin = cloud ? hasAdminCredential(req) :
+      // 云模式已取消后台登录口令，后台与数据接口直接开放；本机模式仍限定回环地址。
+      const admin = cloud ||
         (localhost.includes(origin.hostname) &&
         ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress));
-      if (cloud && path === '/admin/login' && method === 'GET') {
-        return respond(res,200,adminLoginPage,'text/html; charset=utf-8');
-      }
-      if (cloud && path === '/api/admin/login' && method === 'POST') {
-        const credentials = await jsonBody(req);
-        if (!verifyAdminPassword(credentials.password)) throw new HttpError(401,'访问口令不正确');
-        res.writeHead(200,{'Content-Type':'application/json; charset=utf-8',
-          'Set-Cookie':'admin_key=' + encodeURIComponent(credentials.password) +
-            '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800'});
-        return res.end(JSON.stringify({ok:true}));
-      }
-      if (cloud && !admin && (path === '/admin' || path.startsWith('/admin/'))) {
-        res.writeHead(302,{Location:'/admin/login'});
-        return res.end();
-      }
-      if (cloud && !admin && path.startsWith('/api/admin')) {
-        throw new HttpError(401,'请先登录后台');
-      }
       const assertAdmin = () => { if (!admin) throw new HttpError(403,testOnlyMessage); };
       // The proxy may forward an internal Host/protocol. Match the configured public
       // origin instead of trusting client-supplied forwarded headers or dropping CSRF checks.
@@ -190,11 +150,11 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
         return await fileResponse(res,resolve(root,'public',path.slice(1)),allowedTypes.get(path));
       }
       // 随问卷打包的题图（前三题组图、第5–10题素材）是公开静态资源，不依赖后台上传素材表。
-      const bundledImage = /^\/assets\/(?:style-groups|questions)\/[A-Za-z0-9_-]+\.(png|svg|webp|jpg)$/.exec(path);
+      const bundledImage = /^\/assets\/(?:style-groups|questions|icons)\/[A-Za-z0-9_-]+\.(png|svg|webp|jpg)$/.exec(path);
       if (method === 'GET' && bundledImage) {
-        // 题图会按题库更新覆盖同名文件，不强缓存，保证换图后立即可见。
-        return await fileResponse(res,resolve(root,'public',path.slice(1)),
-          bundledImageTypes.get(bundledImage[1]));
+        // 题图会按题库更新覆盖同名文件，用 ETag 重验，保证换图后立即可见。
+        return await bundledImageResponse(res,resolve(root,'public',path.slice(1)),
+          bundledImageTypes.get(bundledImage[1]),req);
       }
       if (method === 'GET' && /^\/s\/[A-Za-z0-9_-]+\/(remote|interview)(?:\/test)?$/.test(path)) {
         return await fileResponse(res,resolve(root,'public','survey.html'),'text/html; charset=utf-8');
@@ -289,7 +249,11 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
         if ((action === 'stats' || action === 'export') && method === 'GET') {
           assertAdmin();
           const version = store.version(id);
-          const rows = await store.responsesAsync(id,mode,url.searchParams.get('includeTest') === '1');
+          const range = {from:url.searchParams.get('from') ?? '',to:url.searchParams.get('to') ?? ''};
+          const rangeError = dateRangeError(range);
+          if (rangeError) throw new HttpError(400,rangeError);
+          const rows = (await store.responsesAsync(id,mode,url.searchParams.get('includeTest') === '1'))
+            .filter(row => inSubmissionRange(row.submittedAt,range));
           if (action === 'stats') return respond(res,200,{...summarize(version.config,rows),rows});
           if (url.searchParams.get('format') === 'json') {
             return respond(res,200,{version, rows},undefined,{'Content-Disposition':'attachment; filename="survey-v' + version.number + '.json"'});
@@ -321,7 +285,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const {server} = buildServer({databasePath,lan,cloud,cloudClient:cloud ? cloudSdk : null});
   server.listen(port,cloud || lan ? '0.0.0.0' : '127.0.0.1',() => {
     console.log('设计师入口 http://localhost:' + port);
-    if (cloud) console.log('线上模式：外部 Host 已放行，后台需 ADMIN_PASSWORD 口令，数据写入云端数据库');
+    if (cloud) console.log('线上模式：外部 Host 已放行，后台无需口令，数据写入云端数据库');
     if (lan) for (const item of Object.values(networkInterfaces()).flat()) {
       if (!item.internal && item.family === 'IPv4') console.log('局域网 http://' + item.address + ':' + port);
     }

@@ -5,7 +5,8 @@ import {tmpdir} from 'node:os';
 import {join,extname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {zoomItemsForStep,parseZoomValue} from '../public/zoom-items.mjs';
-import {newFlowAnswer,controlImages,monitoringImages,rejectionImages,tendencyImages,tendencyAxes} from '../public/flow-rules.mjs';
+import {newFlowAnswer,controlImages,monitoringImages,rejectionImages,tendencyImages,tendencyAxes,
+  rejectionReasonGroups,rejectionReasonTags} from '../public/flow-rules.mjs';
 
 // 浏览器模块使用 /xxx.mjs 绝对地址，Node 测试里复制到临时目录并改成相对地址。
 async function loadRenderFlow() {
@@ -31,8 +32,8 @@ test('放大查看的图片清单严格限定在本题范围内',()=>{
   assert.equal(zoomItemsForStep(6,answer).length,2);
   assert.equal(zoomItemsForStep(7,answer).length,3);
   assert.equal(zoomItemsForStep(7,answer)[1].src,monitoringImages[1][1].src);
-  assert.equal(zoomItemsForStep(9,answer).length,10);
-  assert.equal(zoomItemsForStep(9,answer)[9].src,rejectionImages[9].src);
+  assert.equal(zoomItemsForStep(9,answer).length,rejectionImages.length);
+  assert.equal(zoomItemsForStep(9,answer).at(-1).src,rejectionImages.at(-1).src);
   assert.equal(zoomItemsForStep(10,answer).length,0);
   for(const step of [0,2,3,4,5,6,7,9]) {
     for(const item of zoomItemsForStep(step,answer)) assert.ok(item.src && item.label);
@@ -71,9 +72,15 @@ test('选择类图片使用独立放大按钮，纯展示图直接点击放大',
     assert.ok(q9.includes('data-value="density:0"') && q9.includes('data-value="density:1"'));
 
     const q10 = renderFlowContent(9,answer);
-    assert.equal((q10.match(/class="zoom-button"/g) ?? []).length,10);
-    assert.equal((q10.match(/data-action="reject"/g) ?? []).length,10);
-    assert.ok(q10.includes('data-value="0"') && q10.includes('data-value="9"'));
+    assert.equal((q10.match(/class="zoom-button"/g) ?? []).length,rejectionImages.length);
+    assert.equal((q10.match(/data-action="reject"/g) ?? []).length,rejectionImages.length);
+    assert.ok(q10.includes('data-value="0"') && q10.includes('data-value="' + (rejectionImages.length-1) + '"'));
+    assert.match(q10,/已选 0 \/ 4 张/);
+    // 原因改为一份统一的分类标签答案，不再按每张图渲染一个文本框。
+    assert.equal((q10.match(/class="flow-reason-group"/g) ?? []).length,rejectionReasonGroups.length);
+    assert.equal((q10.match(/data-action="reject-tag"/g) ?? []).length,rejectionReasonTags.length);
+    assert.ok(q10.includes('统一回答') && q10.includes('已选 0 个原因标签'));
+    assert.ok(!q10.includes('data-rejection-reason'));
   } finally {
     await cleanup();
   }
@@ -99,7 +106,9 @@ test('所有图片槽位都指向存在且格式正确的素材文件',async()=>
     ...Object.values(tendencyImages).flatMap(pair => [pair.left.src,pair.right.src]).map(src => src.replace('/assets/','')),
     ...rejectionImages.map(item => item.src.replace('/assets/',''))
   ];
-  assert.equal(paths.length,46);
+  const expected = controlImages.reduce((sum,set) => sum + set.A.length + set.B.length,0) +
+    monitoringImages.flat().length + Object.keys(tendencyImages).length * 2 + rejectionImages.length;
+  assert.equal(paths.length,expected);
   const magic = {'.png':[0x89,0x50,0x4e,0x47],'.jpg':[0xff,0xd8],'.webp':[0x52,0x49,0x46,0x46]};
   for (const relative of paths) {
     const file = join(process.cwd(),'public','assets',relative);

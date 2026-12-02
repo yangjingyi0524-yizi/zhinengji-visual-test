@@ -9,7 +9,7 @@
 ```text
 ┌──────────────────────────────────────────────────────────┐
 │                         浏览器客户端                      │
-│  设计师编辑端  │  远程自填答题端  │  面谈协作端  │  结果页  │
+│  设计师管理端  │  远程自填答题端  │  面谈协作端  │  结果页  │
 └─────────────────────────┬────────────────────────────────┘
                           │ HTTP / JSON / 静态资源
                           ▼
@@ -53,7 +53,7 @@ zhinengji-visual-test/
 ├── public/
 │   ├── admin.html             # 后台 HTML 入口（/admin、/admin/data）
 │   ├── admin.js               # 后台入口脚本，仅挂载 initAdmin()
-│   ├── admin.mjs              # 后台实现：编辑器、发布、统计、预览路由
+│   ├── admin.mjs              # 后台实现：数据总表、统计、版本、预览路由
 │   ├── data-table.mjs         # 后台「数据总表」：动态列、筛选、CSV 导出
 │   ├── survey.html            # 前台 HTML 入口（/s/{versionId}/{mode}[/test]）
 │   ├── survey.js              # 前台入口脚本，只读版本配置并挂载答题引擎
@@ -130,7 +130,7 @@ zhinengji-visual-test/
 
 | 文件 | 所属 | 职责 |
 |---|---|---|
-| `admin.html` / `admin.js` / `admin.mjs` | 后台 | 问卷编辑、上传素材、发布版本、统计、预览、数据总表；需要 `admin` 权限 |
+| `admin.html` / `admin.js` / `admin.mjs` | 后台 | 数据总表、答卷统计、试填版本与前台链接、设计师预览；题目改由题库同步脚本维护，后台不再编辑题目；需要 `admin` 权限 |
 | `data-table.mjs` | 后台 | 数据总表的动态列、筛选、原始 JSON 展开、CSV 导出 |
 | `survey.html` / `survey.js` / `survey.mjs` | 前台 | 只读已发布版本配置、五步答题、姓名必填、提交答卷；不请求任何后台接口 |
 | `shared.mjs` | 共享 | 转义、请求、按钮、工作台示意、大图浏览、点击委托等无状态能力 |
@@ -139,7 +139,7 @@ zhinengji-visual-test/
 路由形态：
 
 ```text
-后台  /admin             → 编辑器（#edit）
+后台  /admin             → 数据总表（默认视图）
       /admin#responses   → 答卷与统计
       /admin/data        → 数据总表（也可用 /admin#data）
       /admin#preview/remote|interview → 设计师预览（不写库）
@@ -319,7 +319,7 @@ npm test       → 1 / 1 用例通过（TAP：tests 1，suites 0，约 271 ms）
 | `server.mjs` | HTTP 服务、路由、权限和静态资源 |
 | `store.mjs` | SQLite 访问、校验、统计和导出 |
 | `schema.sql` | 数据库表、约束和索引 |
-| `public/admin.html` / `admin.js` / `admin.mjs` | 后台入口、挂载与实现（编辑器、统计、预览） |
+| `public/admin.html` / `admin.js` / `admin.mjs` | 后台入口、挂载与实现（数据总表、统计、预览、版本与链接） |
 | `public/data-table.mjs` | 后台数据总表组件 |
 | `public/survey.html` / `survey.js` / `survey.mjs` | 前台入口、挂载与答题引擎 |
 | `public/shared.mjs` | 前后台共用的工具与组件 |
@@ -361,18 +361,18 @@ node -e "const{DatabaseSync}=require('node:sqlite');const d=new DatabaseSync('da
 
 | 系统 | 入口 | 页面 / 脚本 | 说明 |
 |---|---|---|---|
-| 后台 | `/admin`、`/admin.html`、`/admin/data` | `admin.html` → `admin.js` → `admin.mjs` | 编辑、上传、发布、统计、预览、数据总表；`/admin/data` 直达数据总表 |
+| 后台 | `/admin`、`/admin.html`、`/admin/data` | `admin.html` → `admin.js` → `admin.mjs` | 数据总表、统计、生成试填版、前台链接、预览；`/admin/data` 直达数据总表。题目编辑 UI 已移除 |
 | 前台 | `/s/{versionId}/{mode}[/test]` | `survey.html` → `survey.js` → `survey.mjs` | 只读版本配置、答题、提交；不加载任何后台接口 |
 | 兼容 | `/`、`/index.html` | 302 → `/admin` | 旧 `#survey/{versionId}/{mode}[/test]` 在后台页面自动 `location.replace` 到 `/s/*` |
 
-后台内部视图仍用 hash：`#edit`、`#responses`、`#data`、`#preview/{mode}`。预览模式复用 `createSurvey({preview:true})`，不写库。
+后台内部视图仍用 hash：`#responses`、`#data`、`#preview/{mode}`（其余 hash 统一落到数据总表）。预览模式复用 `createSurvey({preview:true})`，不写库。
 
 ### 12.2 前端物理拆分
 
 删除 775 行单体 `public/app.js`，改为：
 
 - `admin.js` / `survey.js`：仅取 DOM 并挂载，不含业务逻辑；
-- `admin.mjs`：编辑器、发布、统计、预览路由；`data-table.mjs`：数据总表组件；
+- `admin.mjs`：数据、版本、预览路由（不再含题目编辑器）；`data-table.mjs`：数据总表组件；
 - `survey.mjs`：答题引擎，前台与后台预览共用；
 - `shared.mjs`：`api`、转义、按钮、工作台示意、大图浏览（`createViewer`）、点击委托（`bindClicks`）等无状态能力。
 
@@ -400,7 +400,7 @@ node -e "const{DatabaseSync}=require('node:sqlite');const d=new DatabaseSync('da
 
 - 后台管理接口尚未统一到 `/api/admin/*` 前缀（目前 `/api/admin/data` 是第一个）；
 - 前后台仍共用同一 Node 进程、SQLite 文件与样式表；
-- 本机模式下管理权限依旧依赖 Host + 回环地址，无账号体系；线上模式改用口令 Cookie（见第 13 节）。
+- 本机模式下管理权限依旧依赖 Host + 回环地址，无账号体系；线上模式已取消口令，后台直接开放（见第 13 节）。
 
 ## 13. 线上发布
 
@@ -408,8 +408,7 @@ node -e "const{DatabaseSync}=require('node:sqlite');const d=new DatabaseSync('da
 
 - 分享链接：`https://visual-direction-survey.app.workbuddy.host/?sharecode=BVKHXSR4TY`
 - 云模式下根路径 `/` 与 `/index.html` 302 到最新版本的前台答卷页（本机模式仍进 `/admin`）；受访者无需口令
-- 后台登录：`https://visual-direction-survey.app.workbuddy.host/admin/login`
-- 后台口令：仅通过启动环境变量 `ADMIN_PASSWORD` 注入，不写入仓库
+- 后台入口：`https://visual-direction-survey.app.workbuddy.host/admin`（**无需口令，直接打开**）
 - 前台答卷：`https://visual-direction-survey.app.workbuddy.host/s/{versionId}/{mode}`
 
 ### 13.2 线上适配改动
@@ -417,10 +416,9 @@ node -e "const{DatabaseSync}=require('node:sqlite');const d=new DatabaseSync('da
 `server.mjs` 新增 `cloud` 模式（`node server.mjs --cloud`）：
 
 - 监听 `process.env.PORT`，绑定 `0.0.0.0`；云模式放行任意合法 Host，并按 `X-Forwarded-Proto` 推导 Origin（默认 `https`），保证反向代理后的同域检查可用；
-- 本机模式仍保持原来的 Host + 回环地址判定；云模式改用口令登录；
-- 反向代理会剥离 `Authorization` 头，因此 Basic Auth 不可用。改为 `GET /admin/login` 表单 → `POST /api/admin/login` 校验口令 → 下发 `HttpOnly; Secure; SameSite=Lax` 的 `admin_key` Cookie（7 天）；
-- 未登录访问 `/admin*` 会 302 到 `/admin/login`，未登录访问 `/api/admin/*` 返回 401；
-- `verifyAdminPassword()` 用 `timingSafeEqual` 比对，口令为空时拒绝一切后台访问。
+- 本机模式仍保持原来的 Host + 回环地址判定；云模式 `admin` 恒为 `true`，`/admin*` 与 `/api/admin/*` 直接开放；
+- 原 `ADMIN_PASSWORD` / `admin_key` Cookie / `/admin/login` / `/api/admin/login` 已全部移除，不再需要口令；
+- 反向代理仍会剥离 `Authorization` 头，因此不再依赖 Basic Auth。
 
 ### 13.3 数据边界与风险
 
@@ -428,14 +426,14 @@ node -e "const{DatabaseSync}=require('node:sqlite');const d=new DatabaseSync('da
 - **每次重新发布都会用本地 `data/` 覆盖线上数据**，线上新增答卷在重新发布前必须先从后台导出 CSV/JSON 备份；
 - 线上 SQLite 位于沙箱内，没有独立持久化声明，长期保存仍应依赖导出备份；
 - 前端素材、题目、版本与答卷仍共用同一个 SQLite 文件与同一个 Node 进程；
-- `npm test` 3/3 通过；线上实测：前台页 200、登录页 200、提交口令 200、带 Cookie 的 `/api/admin/data` 200、后台页 200。
+- 当前 `npm test` 24/24 通过；线上实测：前台页 200、后台页 200、`/api/admin/data` 无需 Cookie 即可返回 200。
 
 ## 14. 云服务接入
 
 ### 14.1 环境与模块
 
 - 应用 `wbapp_Y0V7RHHUH2RKOi7zVozsSe`（视觉方向调研工具）已开通云服务：`billingStatus=normal`、`provisionStatus=assigned`；
-- 使用的模块：**Database**（答卷与上传素材）与 **Storage 的等价能力**（上传图片以 base64 存在云数据库 `uploaded_assets.data_url` 中）。未接入 WorkBuddy Auth：本项目受访者匿名，后台沿用原有口令 Cookie；云数据库不设 `owner_id`，因此不做用户级隔离；
+- 使用的模块：**Database**（答卷与上传素材）与 **Storage 的等价能力**（上传图片以 base64 存在云数据库 `uploaded_assets.data_url` 中）。未接入 WorkBuddy Auth：本项目受访者匿名，后台已取消口令、直接开放；云数据库不设 `owner_id`，因此不做用户级隔离；
 - SDK：`@tencent-ai/workbuddy-cloud-sdk@dev`，Node 服务端单次初始化；配置来自 `cloud-config.json`（由 `workbuddy_cloud_service` 的 `publicConfig` 生成，含 `endpoint`、`oauthRelayBaseUrl`、`publishableKey`），源码中不硬编码 endpoint。
 
 ### 14.2 云端表结构
@@ -462,3 +460,73 @@ node -e "const{DatabaseSync}=require('node:sqlite');const d=new DatabaseSync('da
 - 验证产生的 1 份答卷与 1 个素材已从云端与本地精确删除，复核回到 3 答卷 / 86 素材；
 - 线上分享链接已重新发布并加载云服务代码：根路径 302 到最新版本前台答卷页，前台页 200，后台登录与数据接口正常；云端答卷不再被本地 `data/` 覆盖（云端模式以云数据库为准）；
 - 沙箱部署需执行 `npm install` 安装 `@tencent-ai/workbuddy-cloud-sdk`，否则启动报 `ERR_MODULE_NOT_FOUND`（本次已把发布安装命令改为 `npm install --no-audit --no-fund`）。
+
+## 15. 交互优化与后台精简（2026-12-02 变更）
+
+| 项 | 变更前 | 变更后 |
+|---|---|---|
+| 前三题图条 | `.style-preview-a .style-image` 有 1px 黑色边框 | 删除黑边框，仅保留 `#edf0f4` 底色 |
+| 展开动效 | `transition:flex`（含极大的 `flex-grow`），窄→超宽→回缩；点击图片有常驻蓝色选中描边 | 只过渡 `flex-basis`，`flex-grow` 恒 0，从 `--rest-w` 直接到 `--image-w`；hover 才展开，点击放大无选中态，键盘 `:focus-visible` 用 inset 阴影 |
+| 载入期重算 | 每张图 `load` 都带过渡重算宽度 | 图片全部就绪前加 `.is-measuring` 关闭过渡，载入瞬间不跳动 |
+| 局部重绘滚动 | 勾选/输入触发 `innerHTML` 重建后滚动条回顶 | `render()` 记录并恢复 `.style-scroll.scrollTop`；仅 `nextStep` / 提交完成 / `reset` 显式回顶 |
+| 控件主题色 | 继承后台绿色 `--accent` / `#338e6e` 焦点描边，`outline-offset` 被滚动容器裁切 | `.style-question` 作用域统一 `#2f64f7`；文本框焦点态用蓝色 border + box-shadow，`.style-scroll` 补 7px 横向内边距 |
+| 后台管理 | 五步题目编辑器、右侧预览、字段输入、素材上传/移除、保存草稿，默认 `#edit` | 删除全部编辑 UI；默认「数据总表」，保留答卷统计、预览、生成试填版、项目/版本/链接；`admin.html` 移除大图浏览 dialog |
+| 第10题 | 固定 10 张 R01–R10，最多选 3 张 | 枚举题库「第10题」文件夹全部 22 张，最多选 4 张；`scripts/sync-question-bank.mjs` 自动生成 `q10-rNN.*` 并回写 `flow-rules.mjs` 生成区 |
+
+题库素材槽位由 46 增至 58（16 + 6 + 14 + 22）。`rejectionLimit=4` 在 `flow-rules.mjs` 定义，前端提示/计数/禁用态与 `validFlow()` 后端校验共用；`zoomItemsForStep(9)` 随 `rejectionImages` 动态变化，无需改放大层代码。所有 webp 保留原始字节不做二次压缩。
+
+新增 `test/interaction.test.mjs`；`npm test` 17/17。无头 Chrome（1440×900）验证：图条 border 0px、`transition:flex-basis`、hover 宽度 401→803 单调递增且无回弹；第4/8题滚动后勾选滚动位置不变；输入控件焦点色 `rgb(47,100,247)`；第10题 22 个选择/放大入口与「已选 0 / 4 张」；后台无编辑字段、默认显示数据总表。本轮按用户要求未发布到线上。
+
+## 16. 第10题统一原因与标签体系（2026-12-02 变更）
+
+| 层 | 变更前 | 变更后 |
+|---|---|---|
+| 答题 UI | 每张选中图片下方各一个 `textarea[data-rejection-reason=Rnn]` | 图片区下方一个 `.flow-reasons` 面板：8 类 `<fieldset>` 共 36 个 `.flow-reason-chip` 标签按钮 + 「其他原因」手写框 |
+| 答案结构 | `flow.rejectionReasons: {R01:'…', R02:'…'}` | `flow.rejectionTags: string[]` + `flow.rejectionNote: string`，所有选中图片共用一份 |
+| 校验 | `validFlow()` 要求每张图都有非空原因且键与图片一一对应 | `hasRejectionReason(f)` 被 `flowReady(9)` 与 `validFlow()` 共用：标签必须来自 `rejectionReasonTags` 白名单、不重复；至少 1 个标签；选 `rejectionOtherTag` 时 `rejectionNote` 必填且 ≤1000 字；`noRejection` 时三者皆空 |
+| 交互动作 | 仅 `reject` / `no-rejection` | 新增 `reject-tag`（`toggle` 后用 `focusAfterRender` 恢复焦点）、`data-rejection-note` 输入只更新状态不重绘；选择「没有无法接受的风格」清空并禁用标签 |
+| 后台数据 | 原因散落在 `flow` JSON 内 | `store.mjs` 的 `flowReasonText()` 生成 `flowRejectionReason` 可读列，加入 `/api/admin/data` 数据总表与 `formatCsv()`；兼容旧版逐图原因 |
+
+`rejectionReasonGroups` / `rejectionReasonTags` / `rejectionOtherTag` 集中在 `public/flow-rules.mjs`，前端渲染与服务端 `validFlow()` 共用同一份白名单，新增标签只改这一处。标签面板保留上一轮的滚动位置恢复与 `#2f64f7` 主题色。`npm test` 20/20；本轮同样未发布到线上。
+
+## 17. 点击闪烁修复与逐题分析（2026-12-02 变更）
+
+| 问题 / 能力 | 实现 |
+|---|---|
+| 点击后图片闪烁 | `public/survey.mjs` 用 `setHtml()` 统一替换 DOM：重绘前收集已解码的 `<img>` 与前三题图条行内宽度变量，重建后按 `src + data-action/data-value/class/alt` 复用节点（`img.replaceWith`）。所有 `render()` 分支改走 `setHtml`，滚动位置恢复逻辑不变 |
+| 题图重复下载 | `server.mjs` 新增 `bundledImageResponse()`：对 `/assets/style-groups|questions/*.{png,svg,webp,jpg}` 用 `size + mtime` 生成弱 ETag，`Cache-Control: no-cache`，命中 `If-None-Match` 返回 304；题库覆盖同名文件后 ETag 变化，仍能立即显示新图 |
+| 后台逐题分析 | 新增 `public/analysis.mjs`（`createAnalysis`）+ `/admin#analysis` 视图；数据来自 `/api/admin/data?includeTest=1`，版本 / 模式 / 演练筛选在客户端即时重算，不重复请求 |
+| 图表 | 零依赖 SVG：`pie()` 画 A/B 与有无排斥占比（单项 100% 改画整圆），`bars()` 画带缩略图的喜好率 / 标签 / 要素条形图，`axisBars()` 画第 9 题七轴 0–100 平均分 |
+| 覆盖题目 | Q1–Q3 组占比 + 图片喜好率；Q4 控制要素；Q5–Q7 方案占比 + 图片喜好率；Q8 看板要素；Q9 七轴；Q10 排斥占比 / 图片被拒次数 / 原因标签 / 手写说明；另加全量图片喜好率 Top10 与旧版五步精选率 |
+| 接入点 | `admin.mjs` 侧栏与路由 `analysis`、`server.mjs` 静态白名单 `/analysis.mjs`、`styles.css` 的 `.analysis-*` / `.chart-*` 样式；`test/analysis.test.mjs` 覆盖十题标题、图表结构、筛选口径与整圆边界 |
+
+实测：勾选要素与点图选择分别复用 8/8、22/22 图片节点且无新图片请求；分析页 11 卡片 / 7 饼图 / 122 条形行 / 7 轴，切换筛选无 JS 异常。`npm test` 24/24。
+
+## 18. 正式发布（2026-12-02）
+
+沿用已激活的云服务应用与保留域名发布，分享链接不变：`https://visual-direction-survey.app.workbuddy.host/?sharecode=BVKHXSR4TY`。线上为 `http-service`（`npm install --no-audit --no-fund` + `npm start`，`PORT` 注入，cloud 模式绑定 `0.0.0.0`），根路径 302 到最新版本前台答卷页，后台 `/admin` 直接打开（无需口令）。
+
+| 复核项 | 结果 |
+|---|---|
+| 运行模式 | `X-Survey-Runtime: cloud`、`X-Survey-Release: 2026-12-02-submit-v3` |
+| 新代码 | `styles.css` / `survey.mjs` / `flow-rules.mjs` / `analysis.mjs` / `admin.mjs` / `data-table.mjs` 全部 200 且含本轮新增内容 |
+| 静态资源 | 题图 `Cache-Control: no-cache` + 弱 ETag，命中 304 复用 |
+| 浏览器 | 分享链接打开后前台 5/5 图片加载、`rejectionReasonGroups=8`、`rejectionImages=22`、`rejectionLimit=4`、无 JS 异常 |
+
+网关要求首次访问分享链接写入 Cookie，之后静态资源请求凭 Cookie 放行（直接裸访问域名会返回「链接不完整」403，属预期行为）。
+
+## 19. 第4/8题关键要素交互改造（交付包，2026-12-02）
+
+交付任务包：`E:/智能机/交付/问卷关键要素交互demo-2026-12-02.zip`（README + `content.json` + 原型）。改动只在工作区，未发布线上。
+
+| 项 | 实现 |
+|---|---|
+| 内容 | `visualFactorGroups` 六类 28 描述，英文 ID 存库、中文展示；`visualFactorsVersion = 2` |
+| 答案 | `flow.version:2`，`visualFactors.q4/q8 = {selectedCategories, descriptions, unsure}`；v1 旧答卷原样保留 |
+| 校验 | `validVisualFactors()` + `visualFactorsReady()`，取消大类最多 3 项，每类描述 ≤2，说不清互斥；`validFlow()` 与 `flowReady(3/7)` 共用 |
+| 渲染 | `survey-flow.mjs` 的 `factors()`；`survey.mjs` 的 `factorOpen`、`syncFactorUi()`、`factor-toggle`、`factor-chip` 动作 |
+| 样式 | `.factor-*` 系列，`grid-template-rows` 280ms 过渡、箭头旋转、直角、`#2f64f7`，`prefers-reduced-motion` 降级 |
+| 展示 | `store.mjs` 的 `flowFactorText()` → `flowFactorsQ4/Q8` 可读列 → 数据总表、CSV；`analysis.mjs` 的 `visualFactorCard()` |
+| 原型 bug | 点击 tag 冒泡命中 `.sp-detail[data-open]` 被当作展开按钮 → 容器改 `data-expanded`、箭头改 `data-toggle`、事件先处理 `[data-word]`；zip 已重打包 |
+
+`npm test` 27/27；无头 Chrome 覆盖交付包验收要点（含 tag 连续多选不收起、收起不丢答案、六类全选、说不清互斥、返回恢复、窄屏布局、提交与后台可读列），0 JS 异常。

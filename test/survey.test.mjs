@@ -53,7 +53,9 @@ test('SQLite survey survives restart and isolates versions and test data', async
     }
     const originalAnswer = answer('remote',['A']);
     originalAnswer.answers.styleGroups = ['A','B','A'];
-    originalAnswer.answers.flow = {...newFlowAnswer(),controlFactors:['配色'],monitoring:['A','B','A'],monitoringFactors:['界面布局'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),rejected:['R01'],rejectionReasons:{R01:'信息不够清楚'}};
+    originalAnswer.answers.flow = {...newFlowAnswer(),monitoring:['A','B','A'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),rejected:['R01'],rejectionTags:['重点不突出','字太小']};
+    originalAnswer.answers.flow.visualFactors.q4={selectedCategories:['color'],descriptions:{color:['color_01']},unsure:false};
+    originalAnswer.answers.flow.visualFactors.q8={selectedCategories:['layout'],descriptions:{},unsure:false};
     const first = await submit(originalAnswer);
     const duplicate = await submit(originalAnswer,false,200);
     assert.deepEqual(duplicate,{id:first.id,duplicate:true});
@@ -66,6 +68,13 @@ test('SQLite survey survives restart and isolates versions and test data', async
     const binary = await readFile(new URL('../public/assets/A26.webp',import.meta.url));
     const image = await instance.json('/api/assets',{method:'POST',body:binary},201);
     assert.equal((await instance.request(image.src)).status,200);
+    // 题图用 ETag 重验：命中 304 时浏览器复用已解码图片，切换/放大不再闪烁。
+    const bundled = '/assets/style-groups/q1-a1.png';
+    const assetFirst = await instance.request(bundled);
+    assert.equal(assetFirst.status,200);
+    const etag = assetFirst.headers.get('etag');
+    assert.ok(etag);
+    assert.equal((await instance.request(bundled,{headers:{'If-None-Match':etag}})).status,304);
     active.groups[0].images.push(image);
     await instance.json('/api/projects/initial/draft',{method:'PUT',value:active});
     const next = await instance.json('/api/projects/initial/versions',{method:'POST'},201);
@@ -88,7 +97,8 @@ test('SQLite survey survives restart and isolates versions and test data', async
     const data = await instance.json(endpoint+'/export?format=json');
     assert.equal(data.rows.length,2);
     assert.deepEqual(data.rows.find(row=>row.id===first.id).flow,originalAnswer.answers.flow);
-    const malformed=structuredClone(originalAnswer); malformed.submissionKey=randomUUID(); malformed.answers.flow.controlFactors=['配色','界面布局','模型渲染','控件质感与材质'];
+    const malformed=structuredClone(originalAnswer); malformed.submissionKey=randomUUID();
+    malformed.answers.flow.visualFactors.q4.selectedCategories=['配色'];
     await submit(malformed,false,400);
     const csv = await (await instance.request(endpoint+'/export')).text();
     assert.match(csv,/shownImageIds/);

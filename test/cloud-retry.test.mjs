@@ -17,7 +17,9 @@ test('云数据库 JSONB 调整字段顺序后，同一答卷重试仍返回原�
  };}}};
  const store=openStore(':memory:',{cloudClient});
  const version=store.versions('initial')[0];
- const flow={...newFlowAnswer(),controlFactors:['信息密度与留白'],monitoring:['A','B','A'],monitoringFactors:['配色'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),noRejection:true};
+ const flow={...newFlowAnswer(),monitoring:['A','B','A'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),noRejection:true};
+ flow.visualFactors.q4={selectedCategories:['color'],descriptions:{color:['color_01']},unsure:false};
+ flow.visualFactors.q8={selectedCategories:[],descriptions:{},unsure:true};
  const body={mode:'remote',submitterName:'JSONB重试验证',submissionKey:randomUUID(),answers:{groups:['A'],noGroup:false,styleGroups:['A','B','A'],images:[],reasons:{},marks:{},notes:{},graphic:'none',palette:'none',role:'',skipImages:true,flow}};
  const first=await store.submitAsync(version.id,body,true,true);
  assert.deepEqual(await store.submitAsync(version.id,body,true,true),{id:first.id,duplicate:true});
