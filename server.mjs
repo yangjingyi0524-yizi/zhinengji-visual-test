@@ -5,6 +5,7 @@ import { networkInterfaces } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { loadEnvFile } from 'node:process';
 import { formatCsv, HttpError, openStore, summarize } from './store.mjs';
 import { cloud as cloudSdk } from './cloud.mjs';
 import { modes } from './public/survey-rules.mjs';
@@ -130,6 +131,8 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
     }
   }
   const server = createServer(async (req,res) => {
+    res.setHeader('X-Survey-Release','2026-12-02-submit-v2');
+    res.setHeader('X-Survey-Runtime',cloud ? 'cloud' : 'local');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Cache-Control','no-store');
     try {
@@ -301,9 +304,12 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try { loadEnvFile(resolve(root,'.env')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const lan = process.argv.includes('--lan');
-  const cloud = process.argv.includes('--cloud');
-  const args = process.argv.slice(2).filter(value => value !== '--lan' && value !== '--cloud');
+  // Published apps can launch this file directly without npm scripts or flags.
+  // Use production storage/auth by default; local authoring is an explicit choice.
+  const cloud = !process.argv.includes('--local') && !lan;
+  const args = process.argv.slice(2).filter(value => !['--lan','--cloud','--local'].includes(value));
   const databasePath = args[0] ? resolve(args[0]) : undefined;
   const port = Number(process.env.PORT ?? 3000);
   const {server} = buildServer({databasePath,lan,cloud,cloudClient:cloud ? cloudSdk : null});
