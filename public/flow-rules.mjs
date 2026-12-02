@@ -19,36 +19,40 @@ export const tendencyAxes = [
   ['decoration','装饰强度','装饰较少','装饰丰富']
 ];
 // 图片槽位编号保持稳定，便于换图；素材来自「题库」目录，按题号与维度命名。
+// 2026-12-02 题库更新：第9题全部改用高分辨率无损 PNG/JPG，避免低清 webp 放大后发糊。
 const tendencySources = {
   density:['/assets/questions/q9-density-l.png','/assets/questions/q9-density-r.jpg'],
-  theme:['/assets/questions/q9-theme-l.webp','/assets/questions/q9-theme-r.webp'],
-  colorCount:['/assets/questions/q9-colorcount-l.webp','/assets/questions/q9-colorcount-r.webp'],
-  saturation:['/assets/questions/q9-saturation-l.jpg','/assets/questions/q9-saturation-r.webp'],
-  corners:['/assets/questions/q9-corners-l.png','/assets/questions/q9-corners-r.webp'],
-  depth:['/assets/questions/q9-depth-l.webp','/assets/questions/q9-depth-r.webp'],
-  decoration:['/assets/questions/q9-decoration-l.webp','/assets/questions/q9-decoration-r.webp']
+  theme:['/assets/questions/q9-theme-l.png','/assets/questions/q9-theme-r.png'],
+  colorCount:['/assets/questions/q9-colorcount-l.png','/assets/questions/q9-colorcount-r.png'],
+  saturation:['/assets/questions/q9-saturation-l.jpg','/assets/questions/q9-saturation-r.png'],
+  corners:['/assets/questions/q9-corners-l.png','/assets/questions/q9-corners-r.png'],
+  depth:['/assets/questions/q9-depth-l.png','/assets/questions/q9-depth-r.png'],
+  decoration:['/assets/questions/q9-decoration-l.png','/assets/questions/q9-decoration-r.png']
 };
 export const tendencyImages = Object.fromEntries(tendencyAxes.map(([key,name,left,right])=>[key,{
   left:{id:`Q9-${key}-L`,label:left,src:tendencySources[key][0]},
   right:{id:`Q9-${key}-R`,label:right,src:tendencySources[key][1]}
 }]));
 // 前三题两组参考图；文件名与 public/assets/style-groups/ 下素材一致。
+// 题库 2026-12-02 版：第1/3题每组 3 张，第2题每组 2 张；文件名与 public/assets/style-groups/ 一致。
 export const controlImages = [
-  {A:['q1-a1.svg','q1-a2.svg'],B:['q1-b1.svg','q1-b2.svg']},
-  {A:['q2-a1.svg','q2-a2.svg'],B:['q2-b1.svg','q2-b2.svg']},
-  {A:['q3-a1.svg','q3-a2.png'],B:['q3-b1.svg','q3-b2.svg','q3-b3.svg']}
+  {A:['q1-a1.png','q1-a2.png','q1-a3.png'],B:['q1-b1.png','q1-b2.jpg','q1-b3.png']},
+  {A:['q2-a1.png','q2-a2.png'],B:['q2-b1.png','q2-b2.png']},
+  {A:['q3-a1.png','q3-a2.png','q3-a3.png'],B:['q3-b1.svg','q3-b2.svg','q3-b3.svg']}
 ];
 const monitoringSources = [
-  ['/assets/questions/q5-a.png','/assets/questions/q5-b.webp'],
+  ['/assets/questions/q5-a.png','/assets/questions/q5-b.png'],
   ['/assets/questions/q6-a.png','/assets/questions/q6-b.png'],
-  ['/assets/questions/q7-a.png','/assets/questions/q7-b.webp']
+  ['/assets/questions/q7-a.png','/assets/questions/q7-b.png']
 ];
 export const monitoringImages = [5,6,7].map((question,i) => ['A','B'].map((group,j) =>
   ({id:`Q${question}-${group}`,label:`第${question}题 · 方案${group}`,src:monitoringSources[i][j]})));
-const rejectionExtensions = ['webp','webp','webp','webp','webp','webp','webp','webp','webp','jpg'];
-export const rejectionImages = Array.from({length:10},(_,i)=>({
+// 第10题：题库 19 张里挑 10 张风格差异最大、分辨率较高的参考图；webp 保留原始字节不做二次压缩。
+const rejectionSources = ['q10-r01.webp','q10-r02.webp','q10-r03.webp','q10-r04.png',
+  'q10-r05.webp','q10-r06.webp','q10-r07.webp','q10-r08.webp','q10-r09.png','q10-r10.png'];
+export const rejectionImages = rejectionSources.map((file,i)=>({
   id:`R${String(i+1).padStart(2,'0')}`,label:`参考图 ${String(i+1).padStart(2,'0')}`,
-  src:`/assets/questions/q10-r${String(i+1).padStart(2,'0')}.${rejectionExtensions[i]}`
+  src:'/assets/questions/' + file
 }));
 export function newFlowAnswer() {
   return {version:1,controlFactors:[],monitoring:[null,null,null],monitoringFactors:[],tendencies:{},rejected:[],rejectionReasons:{},noRejection:false};

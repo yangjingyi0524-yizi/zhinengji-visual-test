@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { buildServer } from '../server.mjs';
@@ -127,11 +127,20 @@ test('后台 /admin 与前台 /s/* 路由独立，后台数据总表返回全量
       '/admin.mjs','/data-table.mjs','/styles.css','/survey-rules.mjs','/flow-rules.mjs','/survey-flow.mjs']) {
       assert.equal((await instance.request(asset)).status,200,asset);
     }
-    for (const file of ['a-overview.png','a-machine.png','b-drone.png','b-climate.png',
-      'radio-selected.svg','radio-default.svg','q2-a1.png','q2-a2.png','q2-b1.png','q2-b2.png','q3-a1.png','q3-a2.png','q3-b1.png','q3-b2.png','q3-b3.png']) {
-      const asset = await instance.request('/assets/style-groups/' + file);
+    // 题库换图后由 flow-rules.mjs 动态取槽位，避免测试里硬编码旧文件名。
+    const {controlImages,monitoringImages,tendencyImages,rejectionImages} = await import('../public/flow-rules.mjs');
+    const bundled = [
+      ...controlImages.flatMap(set => ['A','B'].flatMap(group => set[group].map(file => 'style-groups/' + file))),
+      'style-groups/radio-selected.svg','style-groups/radio-default.svg',
+      ...monitoringImages.flat().map(item => item.src.replace('/assets/','')),
+      ...Object.values(tendencyImages).flatMap(pair => [pair.left.src,pair.right.src]).map(src => src.replace('/assets/','')),
+      ...rejectionImages.map(item => item.src.replace('/assets/',''))
+    ];
+    const mime = {'.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.jpg':'image/jpeg'};
+    for (const file of bundled) {
+      const asset = await instance.request('/assets/' + file);
       assert.equal(asset.status,200,file);
-      assert.equal(asset.headers.get('content-type'),file.endsWith('.svg') ? 'image/svg+xml' : 'image/png');
+      assert.equal(asset.headers.get('content-type'),mime[extname(file)],file);
       assert.ok((await asset.arrayBuffer()).byteLength > 0,file);
     }
     assert.equal((await instance.request('/assets/style-groups/missing.png')).status,404);

@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,extname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {zoomItemsForStep,parseZoomValue} from '../public/zoom-items.mjs';
 import {newFlowAnswer,controlImages,monitoringImages,rejectionImages,tendencyImages,tendencyAxes} from '../public/flow-rules.mjs';
@@ -19,12 +19,13 @@ async function loadRenderFlow() {
 }
 
 const answer = {styleGroups:['A','B','A'],flow:{...newFlowAnswer(),monitoring:['A','B','A']}};
+const reviewCount = controlImages.reduce((sum,set,index) => sum + set[answer.styleGroups[index] ?? 'A'].length,0);
 
 test('放大查看的图片清单严格限定在本题范围内',()=>{
   assert.equal(zoomItemsForStep(0,answer).length,controlImages[0].A.length);
   assert.equal(zoomItemsForStep(2,answer).length,controlImages[2].A.length);
   assert.equal(zoomItemsForStep(2,{styleGroups:['A','B','B']}).length,controlImages[2].B.length);
-  assert.equal(zoomItemsForStep(3,answer).length,6);
+  assert.equal(zoomItemsForStep(3,answer).length,reviewCount);
   assert.equal(zoomItemsForStep(4,answer).length,2);
   assert.equal(zoomItemsForStep(5,answer).length,2);
   assert.equal(zoomItemsForStep(6,answer).length,2);
@@ -62,8 +63,8 @@ test('选择类图片使用独立放大按钮，纯展示图直接点击放大',
     assert.ok(!q5.includes('class="zoomable" data-action="zoom-image" data-value="0"'));
 
     const q4 = renderFlowContent(3,answer);
-    assert.equal((q4.match(/class="zoomable" data-action="zoom-image"/g) ?? []).length,6);
-    assert.ok(q4.includes('data-value="0"') && q4.includes('data-value="5"'));
+    assert.equal((q4.match(/class="zoomable" data-action="zoom-image"/g) ?? []).length,reviewCount);
+    assert.ok(q4.includes('data-value="0"') && q4.includes(`data-value="${reviewCount-1}"`));
 
     const q9 = renderFlowContent(8,answer);
     assert.equal((q9.match(/data-action="zoom-image" data-value="[^"]+:[01]"/g) ?? []).length,14);
@@ -85,8 +86,28 @@ test('放大层使用固定画布与右上角关闭，不再渲染底部说明�
   ]);
   assert.ok(!source.includes('zoom-heading') && !source.includes('zoom-caption'));
   assert.ok(source.includes('zoom-status') && source.includes('sr-only'));
-  assert.match(css,/\.zoom-stage\s*\{[^}]*width:70vw; height:70vh/);
+  assert.match(css,/\.zoom-stage\s*\{[^}]*width:84vw; height:84vh/);
   assert.match(css,/\.zoom-stage img\s*\{[^}]*object-fit:contain/);
   assert.match(css,/\.zoom-close\s*\{[^}]*right:/);
   assert.match(css,/\.zoom-prev\s*\{[^}]*left:/);
+});
+
+test('所有图片槽位都指向存在且格式正确的素材文件',async()=>{
+  const paths = [
+    ...controlImages.flatMap(set => ['A','B'].flatMap(group => set[group].map(file => 'style-groups/'+file))),
+    ...monitoringImages.flat().map(item => item.src.replace('/assets/','')),
+    ...Object.values(tendencyImages).flatMap(pair => [pair.left.src,pair.right.src]).map(src => src.replace('/assets/','')),
+    ...rejectionImages.map(item => item.src.replace('/assets/',''))
+  ];
+  assert.equal(paths.length,46);
+  const magic = {'.png':[0x89,0x50,0x4e,0x47],'.jpg':[0xff,0xd8],'.webp':[0x52,0x49,0x46,0x46]};
+  for (const relative of paths) {
+    const file = join(process.cwd(),'public','assets',relative);
+    const info = await stat(file);
+    assert.ok(info.size > 1000,relative + ' 文件过小');
+    const head = await readFile(file);
+    const ext = extname(relative);
+    if (ext === '.svg') assert.match(head.subarray(0,200).toString('utf8'),/<svg|<\?xml/,relative);
+    else assert.deepEqual([...head.subarray(0,magic[ext].length)],magic[ext],relative + ' 格式与扩展名不符');
+  }
 });

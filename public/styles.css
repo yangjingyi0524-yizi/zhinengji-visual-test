@@ -482,7 +482,7 @@ dialog::backdrop { background: #0b221fcc }
 .zoom-dialog[open] { display:grid; place-items:center }
 .zoom-dialog::backdrop { background:rgba(12,16,22,.86) }
 .zoom-stage {
-  position:relative; width:70vw; height:70vh; overflow:hidden;
+  position:relative; width:84vw; height:84vh; overflow:hidden;
   background:#eef1f5; box-shadow:0 24px 70px rgba(0,0,0,.5);
 }
 /* 绝对定位铺满画布：img 元素尺寸恒等于 70vw × 70vh，切换不同宽高比不抖动。 */

@@ -192,8 +192,9 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
       // 随问卷打包的题图（前三题组图、第5–10题素材）是公开静态资源，不依赖后台上传素材表。
       const bundledImage = /^\/assets\/(?:style-groups|questions)\/[A-Za-z0-9_-]+\.(png|svg|webp|jpg)$/.exec(path);
       if (method === 'GET' && bundledImage) {
+        // 题图会按题库更新覆盖同名文件，不强缓存，保证换图后立即可见。
         return await fileResponse(res,resolve(root,'public',path.slice(1)),
-          bundledImageTypes.get(bundledImage[1]),true);
+          bundledImageTypes.get(bundledImage[1]));
       }
       if (method === 'GET' && /^\/s\/[A-Za-z0-9_-]+\/(remote|interview)(?:\/test)?$/.test(path)) {
         return await fileResponse(res,resolve(root,'public','survey.html'),'text/html; charset=utf-8');

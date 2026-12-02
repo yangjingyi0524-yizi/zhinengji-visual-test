@@ -13,6 +13,7 @@
     "import:moodboard": "node scripts/import-moodboard.mjs",
     "seed:fixture": "node scripts/seed-demo.mjs",
     "migrate:cloud": "node scripts/migrate-cloud.mjs",
+ "sync:bank": "node scripts/sync-question-bank.mjs",
     "start:local": "node server.mjs --local",
     "start:cloud": "node server.mjs --cloud"
   },
