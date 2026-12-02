@@ -1,4 +1,4 @@
-import {newFlowAnswer,flowReady,controlFactors,monitoringFactors,tendencyAxes} from '/flow-rules.mjs';
+import {newFlowAnswer,flowReady,controlFactors,monitoringFactors,tendencyAxes,controlImages} from '/flow-rules.mjs';
 import {renderFlowPage} from '/survey-flow.mjs';
 // 前台答题引擎；后台「从第一题预览」也复用它，但 preview 模式不写库。
 import {api, json, e, button, notify,
@@ -33,12 +33,8 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
 
   function renderStyleQuestion() {
     const group = answer.styleGroups[step];
-    const images = group === 'B'
-      ? [['b-drone.png','组B参考图：无人机影像控制界面'],['b-climate.png','组B参考图：汽车座舱空调界面']]
-      : [['a-overview.png','组A参考图：设备加工控制界面'],['a-machine.png','组A参考图：工件参数界面']];
-    const sets = [null, {A:['q2-a1.png','q2-a2.png'],B:['q2-b1.png','q2-b2.png']}, {A:['q3-a1.png','q3-a2.png'],B:['q3-b1.png','q3-b2.png','q3-b3.png']}];
-    if (step) images.splice(0,images.length,...sets[step][group].map((src,i)=>[src,'第'+(step+1)+'题 组'+group+'参考图'+(i+1)]));
-    return '<main class="style-question"><h1 tabindex="-1">请从下面两组图片中选择【视觉风格】最符合你心目中“智能机”定位的一组。</h1>' +
+    const images = controlImages[step][group].map((src,i) => [src,'第'+(step+1)+'题 组'+group+'参考图'+(i+1)]);
+    return '<main class="style-question"><div class="style-scroll"><h1 tabindex="-1">请从下面两组图片中选择【视觉风格】最符合你心目中“智能机”定位的一组。</h1>' +
       '<fieldset class="style-tiles"><legend class="sr-only">选择视觉风格图片组</legend>' + ['A','B'].map(id => {
         const selected = group === id;
         return '<label class="style-tile' + (selected ? ' selected' : '') + '"><input type="radio" name="style-group" data-style-group="' + id +
@@ -47,8 +43,8 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
       }).join('') + '</fieldset><div id="style-preview" class="style-preview style-preview-' + group.toLowerCase() + ' style-round-' + step + (images.length === 3 ? ' style-triple' : '') +
       '" role="region" aria-label="组' + group + '的' + images.length + '张参考图">' + images.map(([src,alt],index) =>
         '<figure tabindex="0" class="style-image style-image-' + (index+1) + '"><img src="/assets/style-groups/' + src + '" alt="' + alt + '" draggable="false"></figure>'
-      ).join('') + '</div><div class="style-confirm' + (step ? ' style-confirm-pair' : '') + '">' + (step ? button('返回上一题','back',{className:'style-next style-back'}) : '') + button('选好了','next',{className:'style-next'}) + '</div>' +
-      (preview ? button('返回编辑','editor',{className:'plain'}) : '') + '</main>';
+      ).join('') + '</div>' + (preview ? button('返回编辑','editor',{className:'plain'}) : '') + '</div>' +
+      '<div class="style-confirm' + (step ? ' style-confirm-pair' : '') + '">' + (step ? button('返回上一题','back',{className:'style-next style-back'}) : '') + button('选好了','next',{className:'style-next'}) + '</div></main>';
   }
 
   function renderSubmitter() {
@@ -72,16 +68,14 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
 
       return;
     }
-    app.innerHTML = renderFlowPage(step,answer,{preview,saving,review:renderSubmitter});
-    if(submissionError) {
-      const banner=document.createElement('p'); banner.className='submission-error'; banner.setAttribute('role','alert'); banner.textContent=submissionError; app.querySelector('.style-confirm')?.before(banner);
-    }
+    app.innerHTML = renderFlowPage(step,answer,{preview,saving,review:renderSubmitter,error:submissionError});
   }
 
   function nextStep(offset) {
     step = Math.max(0,Math.min(10,step+offset));
     render();
     window.scrollTo(0,0);
+    app.querySelector('.style-scroll')?.scrollTo(0,0);
     app.querySelector('h1')?.focus({preventScroll:true});
   }
 
@@ -120,6 +114,7 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
     submitted = true;
     render();
     window.scrollTo(0,0);
+    app.querySelector('.style-scroll')?.scrollTo(0,0);
     app.querySelector('h1')?.focus({preventScroll:true});
   }
 

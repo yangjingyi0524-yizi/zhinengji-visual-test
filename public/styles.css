@@ -281,14 +281,14 @@ dialog::backdrop { background: #0b221fcc }
   .data-card strong { font-size: 18px }
   .data-filters { gap: 7px }
 }
-/* Expanding reference strips: crop without stretching, reveal the full image on focus/hover. */
+/* Expanding reference strips: the image keeps a fixed height and its natural width,
+   so hovering widens the visible strip instead of zooming the image itself. */
 .style-preview { display:flex }
-.style-image { flex: 1; background:#edf0f4; transition:flex .55s cubic-bezier(.22,.8,.25,1) }
+.style-image { flex:1; background:#edf0f4; transition:flex .55s cubic-bezier(.22,.8,.25,1) }
 .style-image:first-child { flex:1.78 }
-.style-preview .style-image img { position:static; width:100%; height:100%; object-fit:cover; object-position:center; transition:object-position .55s }
-.style-preview .style-image:focus { outline:2px solid #2f64f7; outline-offset:2px }
-.style-preview .style-image:focus img { object-fit:contain }
-.style-preview .style-image:focus { flex:2.4 }
+.style-preview .style-image { display:flex; justify-content:center }
+.style-preview .style-image img { position:static; width:auto; max-width:none; height:100%; object-fit:contain }
+.style-preview .style-image:focus { outline:2px solid #2f64f7; outline-offset:2px; flex:2.4 }
 .style-confirm-pair { padding-left:0; gap:24px }
 .style-back { background:#e5e6eb; color:#0009 }
 .style-back:hover { background:#d9dbe2 }
@@ -296,13 +296,12 @@ dialog::backdrop { background: #0b221fcc }
 @media (hover:hover) and (min-width:641px) {
   .style-preview:has(.style-image:hover) .style-image { flex:1 }
   .style-preview:has(.style-image:hover) .style-image:hover { flex:2.4 }
-  .style-preview .style-image:hover img { object-fit:contain }
   .style-preview.style-triple:has(.style-image:hover) .style-image:hover { flex:3.4 }
 }
 @media (max-width:640px) {
   .style-preview { display:grid }
   .style-preview .style-image { aspect-ratio:16/10 }
-  .style-preview .style-image img { object-fit:contain }
+  .style-preview .style-image img { width:100%; object-fit:contain }
   .style-confirm-pair { gap:12px }
   .style-confirm-pair .style-next { font-size:16px }
 }
@@ -413,4 +412,49 @@ dialog::backdrop { background: #0b221fcc }
  .flow-axis-visual .flow-placeholder span { font-size:10px }
  .flow-axis-visual figcaption { font-size:12px }
  .success-panel h1 { font-size:36px }
+}
+
+/* Adaptive question shell: the action bar stays at a fixed position at the
+   bottom of the viewport while long content scrolls inside its own region.
+   Control colours, hover/active states and click behaviour are untouched. */
+.style-question {
+  height:100dvh; min-height:0; display:grid; grid-template-rows:minmax(0,1fr) auto;
+  grid-template-columns:minmax(0,1fr);
+  overflow:hidden;
+  padding:clamp(20px,4.5vh,72px) clamp(20px,6.25vw,120px) clamp(16px,2.5vh,32px);
+}
+.style-scroll {
+  min-width:0; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
+  scrollbar-gutter:stable; padding-right:4px;
+}
+/* 窄屏下不让固定宽度的选项卡或参考图把网格列撑出视口。 */
+.style-tiles,.style-preview,.style-image,.style-tile { min-width:0 }
+.style-question > .style-confirm { margin-top:clamp(14px,2.2vh,28px) }
+.style-question h1 { margin-bottom:clamp(16px,2.6vw,48px) }
+.flow-question h1 { margin-bottom:14px }
+.flow-progress { margin-bottom:clamp(16px,2.5vh,30px) }
+.flow-hint { margin-bottom:clamp(16px,2.5vh,30px) }
+/* 图片区随视口高度收缩，矮窗口下操作栏依然完整可见。 */
+.style-preview { height:clamp(220px,min(31.25vw,52vh),600px) }
+.style-confirm-pair .style-next { flex:1 1 0; width:auto; min-width:0; max-width:480px }
+.style-question > .style-confirm:not(.style-confirm-pair) .style-next { max-width:480px }
+/* 补图后的看板对比图与排斥图保持等高，不因原图比例不同而参差。 */
+.flow-comparison .flow-compare-option > img { width:100%; height:clamp(200px,26vw,420px); object-fit:contain; background:#e9edf3 }
+.flow-reject-option > img { width:100%; height:clamp(120px,14vw,190px); object-fit:contain; background:#e9edf3 }
+/* 提交成功页只有一块内容，恢复单列居中。 */
+.style-question.submission-success { grid-template-rows:minmax(0,1fr); place-items:center; overflow-y:auto }
+
+@media (max-width:640px) {
+  .style-question,.flow-question { padding:20px 16px 16px }
+  .flow-question .style-confirm { margin-top:18px }
+  .style-tile { width:auto; flex:1 1 0 }
+  .style-preview { height:auto }
+  .style-preview .style-image { aspect-ratio:16/10 }
+  .flow-references,.flow-comparison { grid-template-columns:1fr }
+  .flow-comparison .flow-compare-option > img { height:220px }
+}
+@media (max-height:560px) {
+  .style-question,.flow-question { padding-top:16px; padding-bottom:12px }
+  .style-question h1 { margin-bottom:12px }
+  .flow-progress,.flow-hint { margin-bottom:12px }
 }

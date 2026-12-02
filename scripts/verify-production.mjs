@@ -17,7 +17,7 @@ assert.equal(state.admin,false,'Public requests must not receive local administr
 assert.ok(process.env.ADMIN_PASSWORD,'Set ADMIN_PASSWORD in the process environment or ignored .env');
 const login=await fetch(url('/api/admin/login'),{method:'POST',headers,body:JSON.stringify({password:process.env.ADMIN_PASSWORD})});
 assert.equal(login.status,200,'Admin login must succeed');
-const cookie=login.headers.get('set-cookie')?.split(';')[0];
+const cookie=login.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
 const name='线上提交修复验证-'+Date.now();
 const flow={...newFlowAnswer(),controlFactors:['信息层级与重点突出','字体与数字的清晰度','信息密度与留白'],monitoring:['A','B','A'],monitoringFactors:['配色'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),noRejection:true};
 const body=JSON.stringify({mode:'remote',submitterName:name,submissionKey:randomUUID(),answers:{groups:['A'],noGroup:false,styleGroups:['A','B','A'],images:[],reasons:{},marks:{},notes:{},graphic:'none',palette:'none',role:'',skipImages:true,flow}});

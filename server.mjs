@@ -26,6 +26,9 @@ const allowedTypes = new Map([
   ['/admin.mjs','text/javascript; charset=utf-8'], ['/data-table.mjs','text/javascript; charset=utf-8'],
   ['/survey-rules.mjs','text/javascript; charset=utf-8']
 ]);
+const bundledImageTypes = new Map([
+  ['png','image/png'], ['svg','image/svg+xml'], ['webp','image/webp'], ['jpg','image/jpeg']
+]);
 const testOnlyMessage = '管理操作请在运行服务的电脑上使用 localhost 打开';
 
 function verifyAdminPassword(provided) {
@@ -131,7 +134,7 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
     }
   }
   const server = createServer(async (req,res) => {
-    res.setHeader('X-Survey-Release','2026-12-02-submit-v2');
+    res.setHeader('X-Survey-Release','2026-12-02-submit-v3');
     res.setHeader('X-Survey-Runtime',cloud ? 'cloud' : 'local');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Cache-Control','no-store');
@@ -185,10 +188,11 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
       if (method === 'GET' && allowedTypes.has(path)) {
         return await fileResponse(res,resolve(root,'public',path.slice(1)),allowedTypes.get(path));
       }
-      // Bundled first-question references are public, independent of uploaded survey assets.
-      if (method === 'GET' && /^\/assets\/style-groups\/(?:[ab]-(?:machine|overview|drone|climate)\.png|q[23]-[ab][123]\.png|radio-(?:selected|default)\.svg)$/.test(path)) {
+      // 随问卷打包的题图（前三题组图、第5–10题素材）是公开静态资源，不依赖后台上传素材表。
+      const bundledImage = /^\/assets\/(?:style-groups|questions)\/[A-Za-z0-9_-]+\.(png|svg|webp|jpg)$/.exec(path);
+      if (method === 'GET' && bundledImage) {
         return await fileResponse(res,resolve(root,'public',path.slice(1)),
-          path.endsWith('.svg') ? 'image/svg+xml' : 'image/png',true);
+          bundledImageTypes.get(bundledImage[1]),true);
       }
       if (method === 'GET' && /^\/s\/[A-Za-z0-9_-]+\/(remote|interview)(?:\/test)?$/.test(path)) {
         return await fileResponse(res,resolve(root,'public','survey.html'),'text/html; charset=utf-8');

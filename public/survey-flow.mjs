@@ -40,9 +40,11 @@ export const flowTitles = {
   8:'请用以下词汇，描述你理想中“智能机”界面的倾向。',
   9:'哪些视觉风格或元素是你在“智能机”上最无法接受的？为什么？'
 };
-export function renderFlowPage(step,answer,{preview,saving,review}) {
+export function renderFlowPage(step,answer,{preview,saving,review,error = ''}) {
   const ready=step===10?preview||Boolean(answer.submitterName.trim()):flowReady(step,answer.flow);
   const hint=step===3||step===7?'可多选，最多选择 3 项。':step===8?'拖动七个滑块表达倾向，也可以将未调整的项目确认为居中。':step===9?'最多选择 3 张，并填写原因；也可以选择“没有无法接受的风格”。':'单选 · 点击图片选择方案。';
-  return '<main class="style-question flow-question"><div class="flow-progress"><span>'+(step===10?'完成测验':`第 ${step+1} / 10 题`)+'</span><div><i style="width:'+Math.min(100,(step+1)*10)+'%"></i></div></div><h1 tabindex="-1">'+(step===10?'提交答卷':flowTitles[step])+'</h1><p class="flow-hint">'+(step===10?'测验已完成，填写姓名即可提交。':hint)+'</p>'+ (step===10?review():renderFlowContent(step,answer))+
-    '<div class="style-confirm style-confirm-pair">'+button('返回上一题','back',{className:'style-next style-back',disabled:saving})+button(step===10?(saving?'正在提交…':preview?'完成预览':'提交答卷'):'选好了','next',{className:'style-next',disabled:!ready||saving})+'</div>'+(preview?button('返回编辑','editor',{className:'flow-text-button'}):'')+'</main>';
+  return '<main class="style-question flow-question"><div class="style-scroll"><div class="flow-progress"><span>'+(step===10?'完成测验':`第 ${step+1} / 10 题`)+'</span><div><i style="width:'+Math.min(100,(step+1)*10)+'%"></i></div></div><h1 tabindex="-1">'+(step===10?'提交答卷':flowTitles[step])+'</h1><p class="flow-hint">'+(step===10?'测验已完成，填写姓名即可提交。':hint)+'</p>'+ (step===10?review():renderFlowContent(step,answer))+
+    (error?'<p class="submission-error" role="alert">'+e(error)+'</p>':'')+
+    (preview?button('返回编辑','editor',{className:'flow-text-button'}):'')+'</div>'+
+    '<div class="style-confirm style-confirm-pair">'+button('返回上一题','back',{className:'style-next style-back',disabled:saving})+button(step===10?(saving?'正在提交…':preview?'完成预览':'提交答卷'):'选好了','next',{className:'style-next',disabled:!ready||saving})+'</div></main>';
 }
