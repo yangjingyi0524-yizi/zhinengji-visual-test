@@ -1,0 +1,79 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {zoomItemsForStep,parseZoomValue} from '../public/zoom-items.mjs';
+import {newFlowAnswer,controlImages,monitoringImages,rejectionImages,tendencyImages,tendencyAxes} from '../public/flow-rules.mjs';
+
+// 浏览器模块使用 /xxx.mjs 绝对地址，Node 测试里复制到临时目录并改成相对地址。
+async function loadRenderFlow() {
+  const directory = await mkdtemp(join(tmpdir(),'zoom-render-'));
+  for (const file of ['flow-rules.mjs','survey-rules.mjs','shared.mjs','survey-flow.mjs']) {
+    const source = await readFile(join(process.cwd(),'public',file),'utf8');
+    await writeFile(join(directory,file),source.replace(/from '\/([\w-]+\.mjs)'/g,"from './$1'"));
+  }
+  const {renderFlowContent} = await import(pathToFileURL(join(directory,'survey-flow.mjs')).href);
+  return {renderFlowContent,cleanup:() => rm(directory,{recursive:true,force:true})};
+}
+
+const answer = {styleGroups:['A','B','A'],flow:{...newFlowAnswer(),monitoring:['A','B','A']}};
+
+test('放大查看的图片清单严格限定在本题范围内',()=>{
+  assert.equal(zoomItemsForStep(0,answer).length,controlImages[0].A.length);
+  assert.equal(zoomItemsForStep(2,answer).length,controlImages[2].A.length);
+  assert.equal(zoomItemsForStep(2,{styleGroups:['A','B','B']}).length,controlImages[2].B.length);
+  assert.equal(zoomItemsForStep(3,answer).length,6);
+  assert.equal(zoomItemsForStep(4,answer).length,2);
+  assert.equal(zoomItemsForStep(5,answer).length,2);
+  assert.equal(zoomItemsForStep(6,answer).length,2);
+  assert.equal(zoomItemsForStep(7,answer).length,3);
+  assert.equal(zoomItemsForStep(7,answer)[1].src,monitoringImages[1][1].src);
+  assert.equal(zoomItemsForStep(9,answer).length,10);
+  assert.equal(zoomItemsForStep(9,answer)[9].src,rejectionImages[9].src);
+  assert.equal(zoomItemsForStep(10,answer).length,0);
+  for(const step of [0,2,3,4,5,6,7,9]) {
+    for(const item of zoomItemsForStep(step,answer)) assert.ok(item.src && item.label);
+  }
+});
+
+test('第9题只在当前维度的两极之间切换，不跨维度',()=>{
+  for(const [key] of tendencyAxes) {
+    const items = zoomItemsForStep(8,answer,key);
+    assert.equal(items.length,2);
+    assert.equal(items[0].src,tendencyImages[key].left.src);
+    assert.equal(items[1].src,tendencyImages[key].right.src);
+    for(const [other] of tendencyAxes) {
+      if(other === key) continue;
+      assert.ok(!items.some(item => item.src === tendencyImages[other].left.src));
+    }
+  }
+  assert.deepEqual(parseZoomValue(8,'density:1'),{axisKey:'density',index:1});
+  assert.deepEqual(parseZoomValue(5,'1'),{axisKey:null,index:1});
+});
+
+test('选择类图片使用独立放大按钮，纯展示图直接点击放大',async()=>{
+  const {renderFlowContent,cleanup} = await loadRenderFlow();
+  try {
+    const q5 = renderFlowContent(4,answer);
+    assert.equal((q5.match(/type="radio"/g) ?? []).length,2);
+    assert.equal((q5.match(/class="zoom-button"/g) ?? []).length,2);
+    assert.ok(!q5.includes('class="zoomable" data-action="zoom-image" data-value="0"'));
+
+    const q4 = renderFlowContent(3,answer);
+    assert.equal((q4.match(/class="zoomable" data-action="zoom-image"/g) ?? []).length,6);
+    assert.ok(q4.includes('data-value="0"') && q4.includes('data-value="5"'));
+
+    const q9 = renderFlowContent(8,answer);
+    assert.equal((q9.match(/data-action="zoom-image" data-value="[^"]+:[01]"/g) ?? []).length,14);
+    assert.ok(q9.includes('data-value="density:0"') && q9.includes('data-value="density:1"'));
+
+    const q10 = renderFlowContent(9,answer);
+    assert.equal((q10.match(/class="zoom-button"/g) ?? []).length,10);
+    assert.equal((q10.match(/data-action="reject"/g) ?? []).length,10);
+    assert.ok(q10.includes('data-value="0"') && q10.includes('data-value="9"'));
+  } finally {
+    await cleanup();
+  }
+});

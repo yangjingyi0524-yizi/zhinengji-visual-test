@@ -24,7 +24,8 @@ const allowedTypes = new Map([
   ['/admin.js','text/javascript; charset=utf-8'], ['/survey.js','text/javascript; charset=utf-8'],
   ['/shared.mjs','text/javascript; charset=utf-8'], ['/survey.mjs','text/javascript; charset=utf-8'],
   ['/admin.mjs','text/javascript; charset=utf-8'], ['/data-table.mjs','text/javascript; charset=utf-8'],
-  ['/survey-rules.mjs','text/javascript; charset=utf-8']
+  ['/survey-rules.mjs','text/javascript; charset=utf-8'],
+  ['/zoom.mjs','text/javascript; charset=utf-8'], ['/zoom-items.mjs','text/javascript; charset=utf-8']
 ]);
 const bundledImageTypes = new Map([
   ['png','image/png'], ['svg','image/svg+xml'], ['webp','image/webp'], ['jpg','image/jpeg']

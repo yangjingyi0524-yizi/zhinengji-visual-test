@@ -1,5 +1,7 @@
 import {newFlowAnswer,flowReady,controlFactors,monitoringFactors,tendencyAxes,controlImages} from '/flow-rules.mjs';
 import {renderFlowPage} from '/survey-flow.mjs';
+import {zoomItemsForStep,parseZoomValue} from '/zoom-items.mjs';
+import {zoomViewer,installZoomKeys} from '/zoom.mjs';
 // 前台答题引擎；后台「从第一题预览」也复用它，但 preview 模式不写库。
 import {api, json, e, button, notify,
   getPools, imageLimit, roles, toggle} from '/shared.mjs';
@@ -13,6 +15,8 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
   let completionId;
   let submissionError = '';
   let answer = newAnswer();
+  const zoom = zoomViewer();
+  installZoomKeys();
 
   function newAnswer() {
     return {groups: ['A'], noGroup: false, images: [], reasons: {}, marks: {}, notes: {},
@@ -20,6 +24,57 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
   }
   const pools = () => getPools(config,mode,answer.groups);
   const currentLimit = () => imageLimit(config,mode,pools());
+
+  // 前三题：hover/focus 展开的目标宽度 = 固定高度 × 图片原始宽高比。
+  // 每张图各自计算，因此宽图展开得多、窄图展开得少，而不是统一放大到固定宽度。
+  let stripObserver;
+  function syncStripWidths() {
+    const preview = app.querySelector('.style-preview');
+    if (!preview?.clientWidth || !preview.clientHeight) return;
+    const strips = [...preview.querySelectorAll('.style-image')];
+    if (!strips.length) return;
+    const styles = getComputedStyle(preview);
+    const gap = parseFloat(styles.columnGap || styles.gap || '0') || 0;
+    const available = Math.max(0,preview.clientWidth - gap * (strips.length - 1));
+    const firstRatio = strips.length === 3 ? 1.92 : 1.78;
+    const fallback = strips.map((_,index) => index === 0 ? firstRatio : 1);
+    const fallbackSum = fallback.reduce((sum,ratio) => sum + ratio,0);
+    const naturals = strips.map(strip => {
+      const image = strip.querySelector('img');
+      return image?.naturalWidth && image?.naturalHeight
+        ? preview.clientHeight * image.naturalWidth / image.naturalHeight : 0;
+    });
+    // 静止时按各图原始宽度等比分配，hover 时展开到该图的完整宽度；
+    // 这样宽图展开得多、窄图展开得少，且每张图在静止状态下都有被遮住的部分。
+    const weights = naturals.every(Boolean) ? naturals : fallback;
+    const weightSum = weights.reduce((sum,weight) => sum + weight,0);
+    const cap = Math.max(0,available - (strips.length - 1) * 88);
+    strips.forEach((strip,index) => {
+      const rest = Math.round(available * weights[index] / weightSum);
+      const natural = naturals[index] ? Math.round(naturals[index])
+        : Math.round(available * fallback[index] / fallbackSum);
+      strip.style.setProperty('--rest-flex',weights[index] + ' 1 0%');
+      strip.style.setProperty('--rest-w',rest + 'px');
+      strip.style.setProperty('--image-w',natural + 'px');
+      strip.style.setProperty('--max-w',cap + 'px');
+    });
+  }
+  function watchStrips() {
+    stripObserver?.disconnect();
+    stripObserver = null;
+    const preview = app.querySelector('.style-preview');
+    if (!preview) return;
+    for (const image of preview.querySelectorAll('img')) {
+      if (!image.complete) image.addEventListener('load',syncStripWidths,{once:true});
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      stripObserver = new ResizeObserver(syncStripWidths);
+      stripObserver.observe(preview);
+    } else {
+      window.addEventListener('resize',syncStripWidths);
+    }
+    syncStripWidths();
+  }
 
   function reconcileImages() {
     const allowed = new Set(pools().flatMap(pool => pool.ids));
@@ -35,6 +90,7 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
     const group = answer.styleGroups[step];
     const images = controlImages[step][group].map((src,i) => [src,'第'+(step+1)+'题 组'+group+'参考图'+(i+1)]);
     return '<main class="style-question"><div class="style-scroll"><h1 tabindex="-1">请从下面两组图片中选择【视觉风格】最符合你心目中“智能机”定位的一组。</h1>' +
+      '<p class="style-zoom-hint">点击参考图可放大查看，并可左右切换本组图片。</p>' +
       '<fieldset class="style-tiles"><legend class="sr-only">选择视觉风格图片组</legend>' + ['A','B'].map(id => {
         const selected = group === id;
         return '<label class="style-tile' + (selected ? ' selected' : '') + '"><input type="radio" name="style-group" data-style-group="' + id +
@@ -42,7 +98,7 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
           '<img src="/assets/style-groups/radio-' + (selected ? 'selected' : 'default') + '.svg" alt="" aria-hidden="true"><span>组' + id + '</span></label>';
       }).join('') + '</fieldset><div id="style-preview" class="style-preview style-preview-' + group.toLowerCase() + ' style-round-' + step + (images.length === 3 ? ' style-triple' : '') +
       '" role="region" aria-label="组' + group + '的' + images.length + '张参考图">' + images.map(([src,alt],index) =>
-        '<figure tabindex="0" class="style-image style-image-' + (index+1) + '"><img src="/assets/style-groups/' + src + '" alt="' + alt + '" draggable="false"></figure>'
+        '<figure tabindex="0" role="button" data-action="zoom-image" data-value="' + index + '" aria-label="放大查看 ' + alt + '" class="style-image zoomable style-image-' + (index+1) + '"><img src="/assets/style-groups/' + src + '" alt="' + alt + '" draggable="false"></figure>'
       ).join('') + '</div>' + (preview ? button('返回编辑','editor',{className:'plain'}) : '') + '</div>' +
       '<div class="style-confirm' + (step ? ' style-confirm-pair' : '') + '">' + (step ? button('返回上一题','back',{className:'style-next style-back'}) : '') + button('选好了','next',{className:'style-next'}) + '</div></main>';
   }
@@ -61,8 +117,11 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
   function render() {
     if (step < 3 && !submitted) {
       app.innerHTML = renderStyleQuestion();
+      watchStrips();
       return;
     }
+    stripObserver?.disconnect();
+    stripObserver = null;
     if (submitted) {
       app.innerHTML = '<main class="style-question submission-success"><section role="status" class="success-panel"><div class="success-check" aria-hidden="true">✓</div><p class="success-eyebrow">'+(preview?'预览已完成':'感谢参与视觉方向测验')+'</p><h1 tabindex="-1">'+(preview?'预览完成':'提交成功')+'</h1><p>'+(preview?'本次预览未保存答卷。':'你的答卷已成功保存。现在可以关闭此页面。')+'</p>'+(preview?'':'<div class="success-receipt"><span>答卷编号</span><strong>'+e(completionId)+'</strong></div>')+button('重新体验','restart',{className:'style-next'})+'</section></main>';
 
@@ -168,6 +227,13 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
 
   const actions = {
     editor: onExit,
+    'zoom-image': value => {
+      const {axisKey,index} = parseZoomValue(step,value);
+      zoom.open(zoomItemsForStep(step,answer,axisKey),index,`第 ${step+1} / 10 题 · 图片放大查看`);
+    },
+    'zoom-prev': () => zoom.move(-1),
+    'zoom-next': () => zoom.move(1),
+    'zoom-close': () => zoom.close(),
     'neutral-axes': () => { for(const [key] of tendencyAxes) answer.flow.tendencies[key]??=50; render(); },
     reject: id => {
       answer.flow.noRejection=false;

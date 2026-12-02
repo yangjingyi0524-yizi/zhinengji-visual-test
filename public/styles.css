@@ -282,21 +282,25 @@ dialog::backdrop { background: #0b221fcc }
   .data-filters { gap: 7px }
 }
 /* Expanding reference strips: the image keeps a fixed height and its natural width,
-   so hovering widens the visible strip instead of zooming the image itself. */
+   so hovering widens the visible strip instead of zooming the image itself.
+   The expanded width is computed per image from its intrinsic aspect ratio. */
 .style-preview { display:flex }
-.style-image { flex:1; background:#edf0f4; transition:flex .55s cubic-bezier(.22,.8,.25,1) }
-.style-image:first-child { flex:1.78 }
+.style-image { flex:var(--rest-flex,1 1 0%); background:#edf0f4; transition:flex .55s cubic-bezier(.22,.8,.25,1) }
+.style-image:first-child { flex:var(--rest-flex,1.78 1 0%) }
 .style-preview .style-image { display:flex; justify-content:center }
 .style-preview .style-image img { position:static; width:auto; max-width:none; height:100%; object-fit:contain }
-.style-preview .style-image:focus { outline:2px solid #2f64f7; outline-offset:2px; flex:2.4 }
+.style-preview .style-image:focus { outline:2px solid #2f64f7; outline-offset:2px }
 .style-confirm-pair { padding-left:0; gap:24px }
 .style-back { background:#e5e6eb; color:#0009 }
 .style-back:hover { background:#d9dbe2 }
-.style-triple .style-image:first-child { flex:1.92 }
+.style-triple .style-image:first-child { flex:var(--rest-flex,1.92 1 0%) }
 @media (hover:hover) and (min-width:641px) {
-  .style-preview:has(.style-image:hover) .style-image { flex:1 }
-  .style-preview:has(.style-image:hover) .style-image:hover { flex:2.4 }
-  .style-preview.style-triple:has(.style-image:hover) .style-image:hover { flex:3.4 }
+  /* --image-w = 固定高度 × 原图宽高比；--rest-w 保证窄图不缩回去，
+     --max-w 给其余图条留出可见空间。全部由答题引擎按图片实际尺寸设置。 */
+  .style-preview:has(.style-image:is(:hover,:focus)) .style-image { flex:1 1 0 }
+  .style-preview:has(.style-image:is(:hover,:focus)) .style-image:is(:hover,:focus) {
+    flex:0 0 clamp(var(--rest-w,30%),var(--image-w,60%),var(--max-w,75%));
+  }
 }
 @media (max-width:640px) {
   .style-preview { display:grid }
@@ -457,4 +461,46 @@ dialog::backdrop { background: #0b221fcc }
   .style-question,.flow-question { padding-top:16px; padding-bottom:12px }
   .style-question h1 { margin-bottom:12px }
   .flow-progress,.flow-hint { margin-bottom:12px }
+}
+
+/* 图片放大查看：纯展示图直接点击，选择类图片用右上角按钮。 */
+.zoomable { cursor:zoom-in }
+.style-zoom-hint { color:#6b7180; font-size:14px; margin:-8px 0 22px }
+.zoom-button {
+  position:absolute; z-index:2; top:10px; right:10px; min-height:32px; padding:4px 10px;
+  font-size:13px; line-height:1.4; border:1px solid #2f64f7; border-radius:6px;
+  background:rgba(255,255,255,.94); color:#2f64f7; box-shadow:0 2px 8px rgba(0,0,0,.18);
+}
+.zoom-button:hover { background:#e8f2ff; border-color:#2455dc }
+.flow-rejections article { position:relative }
+.zoom-dialog {
+  width:70vw; height:70vh; max-width:none; max-height:none;
+  padding:0; border:0; border-radius:0; background:transparent; color:#fff; overflow:visible;
+}
+.zoom-dialog::backdrop { background:rgba(8,13,22,.78) }
+.zoom-stage { width:100%; height:100%; display:grid; place-items:center }
+.zoom-stage img {
+  width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain;
+  background:#fff; box-shadow:0 18px 60px rgba(0,0,0,.45);
+}
+.zoom-nav,.zoom-close {
+  position:absolute; z-index:2; display:grid; place-items:center; padding:0;
+  border:1px solid rgba(255,255,255,.5); border-radius:50%;
+  background:rgba(12,18,28,.72); color:#fff; cursor:pointer;
+}
+.zoom-nav { top:50%; transform:translateY(-50%); width:52px; height:52px; font-size:34px; line-height:1 }
+.zoom-close { top:-22px; right:-22px; width:44px; height:44px; font-size:28px }
+.zoom-prev { left:-26px }
+.zoom-next { right:-26px }
+.zoom-nav:hover,.zoom-close:hover { background:rgba(47,100,247,.9) }
+.zoom-heading,.zoom-caption { position:absolute; color:#fff; text-shadow:0 1px 5px #000; font-size:14px }
+.zoom-heading { bottom:-30px; left:0; right:0; text-align:center; opacity:.9 }
+.zoom-caption { bottom:-52px; left:0; right:0; display:flex; justify-content:center; gap:14px }
+@media (max-width:640px) {
+  .zoom-nav { width:40px; height:40px; font-size:28px }
+  .zoom-prev { left:-18px }
+  .zoom-next { right:-18px }
+  .zoom-close { top:-18px; right:-18px; width:38px; height:38px }
+  .zoom-heading,.zoom-caption { font-size:12px }
+  .style-zoom-hint { font-size:13px; margin:-6px 0 16px }
 }
