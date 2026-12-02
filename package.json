@@ -12,7 +12,9 @@
     "demo": "node scripts/open-demo.mjs",
     "import:moodboard": "node scripts/import-moodboard.mjs",
     "seed:fixture": "node scripts/seed-demo.mjs",
-    "migrate:cloud": "node scripts/migrate-cloud.mjs"
+    "migrate:cloud": "node scripts/migrate-cloud.mjs",
+    "start:local": "node server.mjs --local",
+    "start:cloud": "node server.mjs --cloud"
   },
   "dependencies": {
     "@tencent-ai/workbuddy-cloud-sdk": "^0.1.4-dev.71e5d1e.202611161655"

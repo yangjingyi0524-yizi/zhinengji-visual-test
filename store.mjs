@@ -1,4 +1,5 @@
 import {validFlow} from './public/flow-rules.mjs';
+import {isDeepStrictEqual} from 'node:util';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -82,7 +83,7 @@ export function openStore(file, {cloudClient = null} = {}) {
     if (byKey.length) {
       const existing = byKey[0];
       if (existing.mode !== response.mode || Boolean(existing.is_test) !== Boolean(test) ||
-          (existing.submitter_name ?? '') !== name || JSON.stringify(answersOf(existing)) !== JSON.stringify(payload)) {
+          (existing.submitter_name ?? '') !== name || !isDeepStrictEqual(answersOf(existing),payload)) {
         throw new HttpError(409, '提交编号已关联另一份答卷');
       }
       return {id:existing.id, duplicate:true};
