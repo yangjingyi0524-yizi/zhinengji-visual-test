@@ -1,4 +1,4 @@
-import {newFlowAnswer,tendencyAxes} from '../public/flow-rules.mjs';
+import {newFlowAnswer,tendencyAxes,rejectionImages,rejectionImagesH5} from '../public/flow-rules.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -53,7 +53,7 @@ test('SQLite survey survives restart and isolates versions and test data', async
     }
     const originalAnswer = answer('remote',['A']);
     originalAnswer.answers.styleGroups = ['A','B','A'];
-    originalAnswer.answers.flow = {...newFlowAnswer(),monitoring:['A','B','A'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),rejected:['R01'],rejectionTags:['重点不突出','字太小']};
+    originalAnswer.answers.flow = {...newFlowAnswer(),monitoring:['A','B','A'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),rejections:{hmi:{rejected:[rejectionImages[0].id],tags:['重点不突出','字太小'],note:'',none:false},h5:{rejected:[rejectionImagesH5[0].id],tags:['老气'],note:'',none:false}}};
     originalAnswer.answers.flow.visualFactors.q4={selectedCategories:['color'],descriptions:{color:['color_01']},unsure:false};
     originalAnswer.answers.flow.visualFactors.q8={selectedCategories:['layout'],descriptions:{},unsure:false};
     const first = await submit(originalAnswer);
@@ -138,13 +138,14 @@ test('后台 /admin 与前台 /s/* 路由独立，后台数据总表返回全量
       assert.equal((await instance.request(asset)).status,200,asset);
     }
     // 题库换图后由 flow-rules.mjs 动态取槽位，避免测试里硬编码旧文件名。
-    const {controlImages,monitoringImages,tendencyImages,rejectionImages} = await import('../public/flow-rules.mjs');
+    const {controlImages,monitoringImages,tendencyImages,rejectionImages,rejectionImagesH5} = await import('../public/flow-rules.mjs');
     const bundled = [
       ...controlImages.flatMap(set => ['A','B'].flatMap(group => set[group].map(file => 'style-groups/' + file))),
       'style-groups/radio-selected.svg','style-groups/radio-default.svg',
       ...monitoringImages.flat().map(item => item.src.replace('/assets/','')),
       ...Object.values(tendencyImages).flatMap(pair => [pair.left.src,pair.right.src]).map(src => src.replace('/assets/','')),
-      ...rejectionImages.map(item => item.src.replace('/assets/',''))
+      ...rejectionImages.map(item => item.src.replace('/assets/','')),
+      ...rejectionImagesH5.map(item => item.src.replace('/assets/',''))
     ];
     const mime = {'.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.jpg':'image/jpeg'};
     for (const file of bundled) {

@@ -2,19 +2,22 @@
 // 列由 answers_json 的键自动生成，后续新增字段无需改前端。
 import {api, e, button, selectOptions, modeNames, notify} from '/shared.mjs';
 import {dateRangeError,inSubmissionRange} from '/date-range.mjs';
+import {defaultVersion,versionLabel,personOptions} from '/release.mjs';
+import {personalAnswer} from '/personal-answer.mjs';
 
 const PREFERRED = ['id','projectName','versionNo','versionId','projectId','mode','test','submitterName','submittedAt',
   'submissionKey','role','groupIds','noGroupPreference','shownImageIds','shownPools','imageIds',
-  'skippedImages','reasons','marks','notes','graphic','palette','flowRejectionReason','flowFactorsQ4','flowFactorsQ8','styleGroups','flow'];
+  'skippedImages','reasons','marks','notes','graphic','palette','flowRejectionReason','flowRejectionReasonH5','flowFactorsQ4','flowFactorsQ8','styleGroups','flow'];
 const LABELS = {
   id:'答卷编号', projectName:'项目', versionNo:'版本', versionId:'版本 ID', projectId:'项目 ID',
   mode:'模式', test:'演练',
   submitterName:'提交者', submittedAt:'提交时间', submissionKey:'提交键', role:'角色',
   groupIds:'选组', noGroupPreference:'无组偏好', shownImageIds:'呈现图', shownPools:'候选池',
   imageIds:'选图', skippedImages:'跳过选图', reasons:'理由', marks:'点位', notes:'备注',
-  graphic:'图形表达', palette:'界面配色', flowRejectionReason:'第10题不接受原因',
+  graphic:'图形表达', palette:'界面配色', flowRejectionReason:'第10题(HMI)不接受原因',
+  flowRejectionReasonH5:'第11题(H5)不接受原因',
   flowFactorsQ4:'第4题关键要素', flowFactorsQ8:'第8题关键要素',
-  styleGroups:'前三题选组', flow:'十题测试答案'
+  styleGroups:'前三题选组', flow:'十一题测试答案'
 };
 
 function display(value) {
@@ -29,7 +32,8 @@ function display(value) {
 export function createDataTable({render}) {
   let snapshot;
   let error = '';
-  const filters = {version:'', mode:'', includeTest:true, query:'',from:'',to:''};
+  const filters = {version:'', mode:'', includeTest:false, query:'',from:'',to:'',person:''};
+  let defaultsApplied=false;
 
   function columns() {
     const keys = [...PREFERRED];
@@ -46,6 +50,8 @@ export function createDataTable({render}) {
     return (snapshot?.responses ?? []).filter(row => {
       if (filters.version && row.versionId !== filters.version) return false;
       if (filters.mode && row.mode !== filters.mode) return false;
+      if (!filters.includeTest && row.test) return false;
+      if (filters.person && row.submitterName !== filters.person) return false;
       if (filters.query && !JSON.stringify(row).toLowerCase().includes(query)) return false;
       if (!inSubmissionRange(row.submittedAt,filters)) return false;
       return true;
@@ -55,6 +61,7 @@ export function createDataTable({render}) {
   async function load() {
     try {
       snapshot = await api('/api/admin/data?includeTest=' + (filters.includeTest ? '1' : '0'));
+      if (!defaultsApplied) {filters.version=defaultVersion(snapshot.versions);defaultsApplied=true;}
       error = '';
     } catch (cause) {
       error = cause.message;
@@ -75,6 +82,8 @@ export function createDataTable({render}) {
     if (count) count.textContent = '当前显示 ' + rows().length + ' / ' + (snapshot?.total ?? 0) + ' 行';
     const stats = document.querySelector('#data-summary');
     if (stats) stats.innerHTML = cards();
+    const personal=document.querySelector('#personal-answers');
+    if (personal) personal.innerHTML=filters.person ? rows().map(personalAnswer).join('') : '';
   }
 
   function cards() {
@@ -90,12 +99,11 @@ export function createDataTable({render}) {
   function versionOptions() {
     const names = new Map(snapshot.projects.map(item => [item.id,item.name]));
     return [['','全部版本'], ...snapshot.versions.map(item =>
-      [item.id,'V' + item.number + ' · ' + (names.get(item.projectId) ?? item.projectId) + ' · ' + item.id.slice(0,8)])];
+      [item.id,versionLabel(item) + ' · ' + (names.get(item.projectId) ?? item.projectId) + ' · ' + item.id.slice(0,8)])];
   }
 
   function panel() {
-    const heading = '<h1>数据总表</h1><p class="hint">跨项目、跨版本列出 SQLite 中的全部答卷原始字段，' +
-      '用于核对录入结果。演练答卷默认包含，可在下方调整。</p>';
+    const heading = '<h1>数据总表</h1><p class="hint">默认查看12月3日正式发布版的有效答卷。选择答题人可阅读个人答案；历史与演练记录可通过筛选查看。</p>';
     if (error) return heading + '<p role="status" class="data-error">' + e(error) + '</p>';
     if (!snapshot) return heading + '<p role="status">正在读取数据库…</p>';
     const keys = columns();
@@ -104,6 +112,7 @@ export function createDataTable({render}) {
       '<label class="inline-field">版本<select id="data-version">' + selectOptions(versionOptions(),filters.version) + '</select></label>' +
       '<label class="inline-field">模式<select id="data-mode">' +
       selectOptions([['','全部模式'], ...Object.entries(modeNames)],filters.mode) + '</select></label>' +
+      '<label class="inline-field">答题人<select id="data-person">'+selectOptions(personOptions(snapshot.responses.filter(row=>(!filters.version||row.versionId===filters.version)&&(filters.includeTest||!row.test))),filters.person)+'</select></label>'+
       '<label class="inline-field">提交开始日期<input type="date" id="data-from" value="'+e(filters.from)+'"></label>'+
       '<label class="inline-field">提交结束日期<input type="date" id="data-to" value="'+e(filters.to)+'"></label>'+
       '<label><input type="checkbox" id="data-test"' + (filters.includeTest ? ' checked' : '') + '> 包含演练答卷</label>' +
@@ -120,6 +129,7 @@ export function createDataTable({render}) {
       '</tbody></table></div></section>';
     const rangeError = dateRangeError(filters);
     return heading + '<section class="setting-block"><div id="data-summary">' + cards() + '</div>'+filtersHtml +
+      '<div id="personal-answers">'+(filters.person ? list.map(personalAnswer).join('') : '')+'</div>'+
       (rangeError?'<p role="alert" class="data-error">'+e(rangeError)+'</p>':'')+
       '<p class="subtle" id="data-count">当前显示 ' + list.length + ' / ' + snapshot.total + ' 行</p>' +
       '<p class="subtle">读取时间 ' + e(snapshot.generatedAt) + ' · 共 ' + keys.length + ' 个字段（随数据结构自动扩展）</p>' +
@@ -156,9 +166,10 @@ export function createDataTable({render}) {
 
   function handleChange(event) {
     const target = event.target;
-    if (target.id === 'data-version') { filters.version = target.value; refreshRows(); }
-    else if (target.id === 'data-mode') { filters.mode = target.value; refreshRows(); }
-    else if (target.id === 'data-test') { filters.includeTest = target.checked; load(); }
+    if (target.id === 'data-version') { filters.version = target.value;filters.person=''; render(); }
+    else if (target.id === 'data-mode') { filters.mode = target.value; render(); }
+    else if (target.id === 'data-person') { filters.person=target.value;render(); }
+    else if (target.id === 'data-test') { filters.includeTest = target.checked;filters.person=''; load(); }
     else if (target.id === 'data-from' || target.id === 'data-to') {
       filters[target.id === 'data-from' ? 'from' : 'to'] = target.value;
       render();

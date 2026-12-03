@@ -71,16 +71,38 @@ test('后台管理移除题目编辑界面，保留数据总表与统计', async
   assert.match(entry,/initAdmin\(\{app:/);
 });
 
-test('第10题槽位由题库目录全量生成，可选上限为 4 张', async()=>{
+test('第10/11题两组场景素材由题库目录全量生成，可选上限为 5 张', async()=>{
   const [rules,flow,script] = await Promise.all([
     read('flow-rules.mjs'),read('survey-flow.mjs'),readScript('sync-question-bank.mjs')
   ]);
-  assert.match(rules,/export const rejectionLimit = 4;/);
-  assert.match(rules,/\/\/ BEGIN Q10 SOURCES[\s\S]*const rejectionSources = \[[\s\S]*\/\/ END Q10 SOURCES/);
-  assert.match(script,/readdirSync\(q10Dir/);
+  assert.match(rules,/export const rejectionLimit = 5;/);
+  assert.match(rules,/export const flowQuestionCount = 11;/);
+  assert.match(rules,/\/\/ BEGIN Q10 HMI SOURCES[\s\S]*const hmiRejectionSources = \[[\s\S]*\/\/ END Q10 HMI SOURCES/);
+  assert.match(rules,/\/\/ BEGIN Q11 H5 SOURCES[\s\S]*const h5RejectionSources = \[[\s\S]*\/\/ END Q11 H5 SOURCES/);
+  assert.match(rules,/最多选择 '\+rejectionLimit\+' 张/);
+  assert.match(script,/第10-11题/);
   assert.match(script,/writeFileSync\(rulesPath/);
-  assert.match(flow,/rejectionLimit/);
-  assert.match(flow,/最多选择 '\+rejectionLimit\+' 张/);
+  assert.match(script,/稳定槽位/);
+  assert.match(script,/unused\.length \? unused\.shift\(\)/);
+  assert.match(flow,/rejectionImagesForScene\(scene\)/);
+  assert.match(flow,/scene\.hint/);
+});
+
+test('第10/11题一行 4 张图，且每张图的显示框加大', async()=>{
+  const css = await read('styles.css');
+  assert.match(css,/\.flow-rejections \{ display:grid; grid-template-columns:repeat\(4,minmax\(0,1fr\)\); gap:18px \}/);
+  assert.match(css,/\.flow-reject-option > img \{[^}]*height:clamp\(180px,20vw,320px\)/);
+  assert.match(css,/\.flow-rejections \{ grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+});
+
+test('「都不太符合」与 A/B 选项字号一致，前三题选它时隐藏参考图', async()=>{
+  const [css,engine] = await Promise.all([read('styles.css'),read('survey.mjs')]);
+  assert.match(css,/\.flow-compare-none span \{ font-size:18px \}/);
+  assert.match(css,/\.style-tiles \.style-tile-none \{ flex:1 0 100%; height:48px \}/);
+  assert.ok(!/\.style-tiles \.style-tile-none \{[^}]*font-size/.test(css),'前三题「都不太符合」不应单独覆盖字号');
+  assert.match(engine,/const none = choice === 'none';/);
+  assert.match(engine,/\(none \? ' hidden' : ''\)/);
+  assert.match(engine,/本题不显示参考图/);
 });
 
 test('第10题统一回答原因：分类标签、手写说明与后台可读列', async()=>{
@@ -92,18 +114,19 @@ test('第10题统一回答原因：分类标签、手写说明与后台可读列
   assert.match(rules,/export const rejectionOtherTag = '其他原因';/);
   assert.match(rules,/export function hasRejectionReason/);
   assert.ok(!rules.includes('rejectionReasons'));
-  assert.match(flow,/rejectionReasons\(answer\)[\s\S]*flow-reason-group/);
+  assert.match(flow,/function rejectionReasons\(answer,scene\)[\s\S]*flow-reason-group/);
   assert.match(flow,/data-rejection-note/);
   assert.ok(!flow.includes('data-rejection-reason'));
   assert.match(engine,/'reject-tag': value =>/);
-  assert.match(engine,/answer\.flow\.rejectionNote=target\.value/);
+  assert.match(engine,/current\.note = target\.value/);
   assert.match(engine,/focusAfterRender\(app,'reject-tag',value\)/);
   assert.ok(!engine.includes('rejectionReasons'));
   assert.match(css,/\.flow-reason-chip\[aria-pressed=true\] \{[^}]*#2f64f7/);
   assert.match(css,/\.style-question \.flow-reasons textarea:focus \{[^}]*border-color:#2f64f7/);
-  assert.match(store,/function flowReasonText\(flow\)/);
-  assert.match(store,/'flowRejectionReason','flowFactorsQ4','flowFactorsQ8'/);
-  assert.match(table,/flowRejectionReason:'第10题不接受原因'/);
+  assert.match(store,/function flowReasonText\(flow,scene = 'hmi'\)/);
+  assert.match(store,/'flowRejectionReason','flowRejectionReasonH5'/);
+  assert.match(table,/flowRejectionReason:'第10题\(HMI\)不接受原因'/);
+  assert.match(table,/flowRejectionReasonH5:'第11题\(H5\)不接受原因'/);
 });
 
 test('第4/8题交付包交互：无上限、勾选即展开、单项展开、收起不丢答案', async()=>{

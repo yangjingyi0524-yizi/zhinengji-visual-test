@@ -15,7 +15,7 @@ if(process.argv.includes('--submit-test')) {
 assert.equal(session.headers.get('x-survey-runtime'),'cloud','Production has not reloaded the cloud runtime');
 assert.equal(state.admin,true,'Cloud admin must be publicly accessible without a password');
 const name='线上提交修复验证-'+Date.now();
-const flow={...newFlowAnswer(),controlFactors:['信息层级与重点突出','字体与数字的清晰度','信息密度与留白'],monitoring:['A','B','A'],monitoringFactors:['配色'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),noRejection:true};
+const flow={...newFlowAnswer(),controlFactors:['信息层级与重点突出','字体与数字的清晰度','信息密度与留白'],monitoring:['A','B','A'],monitoringFactors:['配色'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),rejections:{hmi:{rejected:[],tags:[],note:'',none:true},h5:{rejected:[],tags:[],note:'',none:true}}};
 const body=JSON.stringify({mode:'remote',submitterName:name,submissionKey:randomUUID(),answers:{groups:['A'],noGroup:false,styleGroups:['A','B','A'],images:[],reasons:{},marks:{},notes:{},graphic:'none',palette:'none',role:'',skipImages:true,flow}});
 const route='/api/front/surveys/e5cbb60c-95c9-4858-8259-03b1acee9021/responses?test=1';
 const submitted=await fetch(url(route),{method:'POST',headers,body});

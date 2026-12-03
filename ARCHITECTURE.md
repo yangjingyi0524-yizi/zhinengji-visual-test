@@ -530,3 +530,50 @@ node -e "const{DatabaseSync}=require('node:sqlite');const d=new DatabaseSync('da
 | 原型 bug | 点击 tag 冒泡命中 `.sp-detail[data-open]` 被当作展开按钮 → 容器改 `data-expanded`、箭头改 `data-toggle`、事件先处理 `[data-word]`；zip 已重打包 |
 
 `npm test` 27/27；无头 Chrome 覆盖交付包验收要点（含 tag 连续多选不收起、收起不丢答案、六类全选、说不清互斥、返回恢复、窄屏布局、提交与后台可读列），0 JS 异常。
+
+## 20. 第10/11题按场景拆分与 12月3日正式版（2026-12-03）
+
+| 层 | 改动 |
+|---|---|
+| 题库 | `scripts/sync-question-bank.mjs` 同时枚举 `第10-11题/无法接受1`（HMI，16 张）与 `无法接受2`（Web/H5，16 张），生成 `q10-hmi-NN.*` / `q11-h5-NN.*`，回写 `flow-rules.mjs` 的两处生成区；清理旧 `q10-r*` |
+| 配置 | `rejectionScenes`（hmi=step 9 / 第10题，h5=step 10 / 第11题）、`rejectionImages` / `rejectionImagesH5`（ID `H01…` / `W01…`）、`flowQuestionCount=11`、`submitStep=11`、`rejectionLimit=4` |
+| 答案 | `flow.version:3`，`flow.rejections.{hmi,h5}={rejected,tags,note,none}`；`normalizeRejectionAnswer()` / `rejectionAnswer(flow,scene)` 兼容 v1/v2 单份答案 |
+| 校验 | `validRejectionAnswer()` 按场景校验图片 ID 白名单、上限、36 个标签白名单、说明 ≤1000 字、`none` 互斥；`validFlow()` 分 v1/v2/v3 三条分支 |
+| 前台 | `survey-flow.mjs` 的 `rejectionStep(answer,scene)` / `rejectionReasons(answer,scene)`；`survey.mjs` 的 `sceneAnswer()` 按当前题取对应答案，进度、放大标题与提交判断由常量驱动 |
+| 放大 | `zoom-items.mjs` 用 `rejectionSceneForStep(step)` 取图集，第10/11题互不串图 |
+| 后台 | `flowReasonText(flow,scene)` → `flowRejectionReason`（HMI）与 `flowRejectionReasonH5`（H5）可读列 + CSV；`personal-answer.mjs` 按场景分列；`analysis.mjs` 两张场景卡片，旧答卷只计入第10题 |
+| 发布 | `X-Survey-Release: 2026-12-03-q10-q11-scenes-v1`；`officialRelease.id = 'release-2026-12-03'` 不变，沿用原分享链接 |
+
+`npm test` 35/35；`node --check` 全部模块通过。旧答卷（v1/v2）不迁移、不覆盖，仍按原字段读取与统计。
+
+## 21. 第10/11题上限与版面调整（2026-12-03 正式发布版合并）
+
+| 层 | 改动 |
+|---|---|
+| 配置 | `flow-rules.mjs` 的 `rejectionLimit: 4 → 5`；提示、计数、禁用态、`validFlow()` / `validRejectionAnswer()` 与 `analysis.mjs` 说明文字全部由常量派生，无需分别硬编码 |
+| 样式 | `styles.css` 的 `.flow-rejections` 网格 `repeat(5,…) → repeat(4,…)`、`gap:16px → 18px`；`.flow-reject-option > img` 高度 `clamp(120px,14vw,190px) → clamp(180px,20vw,320px)`，≤640px 断点补 `clamp(150px,36vw,220px)`；≤800px 仍 3 列、≤640px 仍 2 列 |
+| 数据 | `flow.version=3`、`flow.rejections.{hmi,h5}` 结构不变，v1/v2 旧答卷兼容逻辑不变 |
+| 测试 | `test/flow.test.mjs`（5 张合法 / 6 张拒绝）、`interaction.test.mjs`（常量与 CSS 断言）、`zoom.test.mjs`（计数文案 `/ 5 张`）同步更新，`npm test` 36/36 |
+| 发布 | `X-Survey-Release: 2026-12-03-reject5-grid4-v1`，`officialRelease.id = 'release-2026-12-03'` 与原分享链接不变 |
+
+## 22. 第10题素材替换与稳定槽位（2026-12-03）
+
+| 层 | 改动 |
+|---|---|
+| 题库 | `第10-11题/无法接受1` 删 1 张（浅蓝底仪表卡拼图）、增 `补充.png`（德文 Formstation HMI）；`无法接受2` 不变 |
+| 同步 | `sync-question-bank.mjs` 由「按文件名排序重排编号」改为「按字节匹配现有槽位」：题库图片与 `q10-hmi-NN.*` / `q11-h5-NN.*` 内容一致则复用原编号；删除腾出的空编号按最小优先分配给新增图片；空位不足才追加新编号。写入时比对目标文件字节，未变化则不落盘 |
+| 结果 | 新图占用 `q10-hmi-02.png`（H02），其余 15 个 H 槽位与 16 个 W 槽位的文件名、内容、ID 全部不变；生成区仍为 16+16，重复同步幂等，历史答卷选图 ID 语义稳定 |
+| 前台 | 槽位清单由 `flow-rules.mjs` 生成区驱动，未改代码；第10题仍 16 张、上限 5 张、一行 4 列 |
+| 发布 | `X-Survey-Release: 2026-12-03-q10-image-replace-v1`，原分享链接不变 |
+
+`npm test` 36/36；`cmp` 校验 `q10-hmi-02.png` 与题库 `补充.png` 字节一致。
+
+## 23. 「都不太符合」字号统一与前三题隐藏参考图（2026-12-03）
+
+| 层 | 改动 |
+|---|---|
+| 样式 | `.flow-compare-none span { font-size:18px }` 与 `.flow-option-label`（方案 A/B）一致；`.style-tiles .style-tile-none` 移除单独的 `font-size:18px`，继承 `.style-tile`（桌面 20px / ≤640px 18px），与 A/B 组选项一致 |
+| 前三题 | `survey.mjs` 的 `renderStyleQuestion()`：`none = choice === 'none'` → `#style-preview` 加 `hidden` 属性，提示文案改为「本题不显示参考图」；改选 A/B 恢复 |
+| 渲染 | 隐藏容器而非删除图片节点，`setHtml()` 仍按 `imageKey` 复用已解码 `<img>`，切换不重新请求、不闪烁；`zoomItemsForStep(0..2)` 在 `none` 时返回 `[]` |
+| 测试 | `interaction.test.mjs` 新增字号与隐藏逻辑断言，`npm test` 40/40 |
+| 发布 | `X-Survey-Release: 2026-12-03-none-font-preview-v1`，原分享链接不变 |

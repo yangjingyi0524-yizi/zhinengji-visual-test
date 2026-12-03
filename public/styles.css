@@ -100,8 +100,10 @@ img { display: block; width: 100% }
   font-family: "Microsoft YaHei UI", "PingFang SC", sans-serif;
 }
 .style-question h1 { font-size: clamp(20px,2.083333vw,40px); font-weight: 400; line-height: 1.2; margin: 0 0 min(3.125vw,60px); letter-spacing: 0 }
-.style-tiles { display: flex; gap: 20px; border: 0; padding: 0; margin: 0; min-width: 0 }
-.style-tile { position: relative; display: flex; align-items: center; gap: 10px; width: 224px; height: 48px; padding: 8px 12px; border: 1px solid #c9cdd4; background: #fff; font-size: 20px; line-height: 28px; color: #000e; cursor: pointer }
+.style-tiles { display: flex; flex-wrap:wrap; gap: 12px 20px; width:min(100%,1000px); border: 0; padding: 0; margin: 0; min-width: 0 }
+/* 「都不太符合」不单独覆盖字号，与 A / B 选项一致（桌面 20px、窄屏 18px）。 */
+.style-tiles .style-tile-none { flex:1 0 100%; height:48px }
+.style-tile { position: relative; display: flex; align-items: center; gap: 10px; flex:1 1 0; height: 56px; padding: 8px 12px; border: 1px solid #c9cdd4; background: #fff; font-size: 20px; line-height: 28px; color: #000e; cursor: pointer }
 .style-tile.selected { border: 2px solid var(--style-brand); padding: 7px 11px; background: #e8f2ff; color: var(--style-brand) }
 .style-tile input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0 }
 .style-tile:has(input:focus-visible) { outline: 2px solid var(--style-brand); outline-offset: 3px }
@@ -264,6 +266,13 @@ dialog::backdrop { background: #0b221fcc }
 .data-filters label { font-size: 13px; color: var(--muted) }
 .data-filters .inline-field input[type="search"] { min-height: 36px; max-width: 220px; font: inherit; border: 1px solid var(--line); background: white; padding: 5px 8px; color: var(--ink); border-radius: 6px }
 .data-filters .button { min-height: 36px; font-size: 13px }
+.personal-answer { margin:18px 0; padding:20px; border:1px solid var(--line); background:var(--paper) }
+.personal-answer h2 { margin:0 0 8px; font-size:20px }
+.personal-answer dl { margin:14px 0 0 }
+.personal-answer dl>div { display:grid; grid-template-columns:minmax(180px,240px) minmax(0,1fr); gap:16px; padding:12px 0; border-top:1px solid var(--line) }
+.personal-answer dt { font-weight:600 }
+.personal-answer dd { margin:0; overflow-wrap:anywhere }
+@media(max-width:650px) { .personal-answer dl>div { grid-template-columns:1fr; gap:6px } }
 .data-error { color: #a4342b }
 .data-table-wrap { overflow: auto; max-height: 68vh; border: 1px solid var(--line); border-radius: 10px; background: var(--paper) }
 .data-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px }
@@ -378,6 +387,11 @@ dialog::backdrop { background: #0b221fcc }
 .flow-placeholder strong { font-size:clamp(16px,1.7vw,26px); font-weight:400 }
 .flow-reference-images>.flow-placeholder { height:100%; aspect-ratio:auto }
 .flow-comparison { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin:0; padding:0; border:0 }
+.flow-compare-none { grid-column:1/-1; display:flex; align-items:center; gap:12px; min-height:48px; padding:12px 18px; border:1px solid #c9cdd4; background:white; cursor:pointer }
+.flow-compare-none input { width:22px; height:22px; margin:0; accent-color:#2f64f7 }
+.flow-compare-none span { font-size:18px } /* 与 .flow-option-label 的方案 A / B 一致 */
+.flow-compare-none:has(input:checked) { border-color:#2f64f7; background:#e8f2ff; color:#2f64f7 }
+.flow-compare-none:has(input:focus-visible) { outline:2px solid #2f64f7; outline-offset:3px }
 .flow-compare-option { position:relative; cursor:pointer; min-width:0; border:2px solid #c9cdd4; background:white }
 .flow-compare-option input { position:absolute; left:18px; bottom:18px; width:22px; height:22px; accent-color:#2f64f7 }
 .flow-compare-option:has(input:checked) { border-color:#2f64f7; background:#e8f2ff }
@@ -399,11 +413,10 @@ dialog::backdrop { background: #0b221fcc }
 .factor-groups { display:grid; gap:8px }
 .factor-row { border:1px solid #c9cdd4; background:white; border-radius:0; overflow:hidden }
 .factor-row[data-selected=true] { border-color:#2f64f7 }
-.factor-rowhead { display:flex; align-items:center; gap:8px; min-height:48px; padding:8px 14px }
-.factor-label { display:flex; align-items:center; gap:10px; flex:1; min-width:0; font-size:17px; cursor:pointer }
+.factor-rowhead { display:flex; align-items:center; gap:8px; min-height:48px; padding:0 14px }
+.factor-label { display:flex; align-items:center; gap:10px; flex:0 1 auto; min-width:0; min-height:48px; font-size:17px; cursor:pointer }
 .factor-label input { width:20px; height:20px; margin:0; flex:none; accent-color:#2f64f7 }
-.factor-toggle { display:grid; place-items:center; flex:none; min-width:32px; min-height:32px; padding:5px; border:0; border-radius:0; background:transparent; color:#2f64f7; cursor:pointer }
-.factor-row:not([data-selected=true]) .factor-toggle { display:none }
+.factor-toggle { display:flex; align-items:center; justify-content:flex-end; align-self:stretch; flex:1 1 0; min-width:44px; min-height:32px; padding:5px; border:0; border-radius:0; background:transparent; color:#2f64f7; cursor:pointer }
 .factor-chevron { display:block; width:8px; height:8px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); transition:transform 280ms cubic-bezier(.22,1,.36,1) }
 .factor-toggle[data-open=true] .factor-chevron { transform:rotate(225deg) }
 .factor-detail { display:grid; grid-template-rows:0fr; transition:grid-template-rows 280ms cubic-bezier(.22,1,.36,1) }
@@ -435,7 +448,7 @@ dialog::backdrop { background: #0b221fcc }
 .flow-axis-control { display:grid; grid-template-columns:100px minmax(0,1fr) 100px; align-items:center; gap:20px }
 .flow-axis-control span:last-child { text-align:right }
 .flow-axis input { width:100%; accent-color:#2f64f7; cursor:pointer; height:30px; margin:0 }
-.flow-rejections { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:16px }
+.flow-rejections { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px }
 .flow-reject-option { width:100%; padding:0; border:2px solid #c9cdd4; background:white }
 .flow-reject-option[aria-pressed=true] { border-color:#2f64f7; background:#e8f2ff }
 .flow-reject-option .flow-option-label { padding:10px; font-size:15px; text-align:center }
@@ -479,7 +492,7 @@ dialog::backdrop { background: #0b221fcc }
  .flow-axis output { font-size:12px }
  .flow-question .survey-summary>div { grid-template-columns:1fr; gap:5px }
  .flow-question .style-confirm { margin-top:28px }
- .factor-rowhead { padding:8px 10px }
+ .factor-rowhead { padding:0 10px }
  .factor-detail-content { padding-left:10px }
  .factor-label,.factor-unsure { font-size:15px }
 }
@@ -542,7 +555,8 @@ dialog::backdrop { background: #0b221fcc }
 .style-question > .style-confirm:not(.style-confirm-pair) .style-next { max-width:480px }
 /* 补图后的看板对比图与排斥图保持等高，不因原图比例不同而参差。 */
 .flow-comparison .flow-compare-option > img { width:100%; height:clamp(200px,26vw,420px); object-fit:contain; background:#e9edf3 }
-.flow-reject-option > img { width:100%; height:clamp(120px,14vw,190px); object-fit:contain; background:#e9edf3 }
+/* 第10/11题一行 4 张：列宽变大后同步抬高图片显示框，保持等比留白。 */
+.flow-reject-option > img { width:100%; height:clamp(180px,20vw,320px); object-fit:contain; background:#e9edf3 }
 /* 提交成功页只有一块内容，恢复单列居中。 */
 .style-question.submission-success { grid-template-rows:minmax(0,1fr); place-items:center; overflow-y:auto }
 
@@ -554,6 +568,7 @@ dialog::backdrop { background: #0b221fcc }
   .style-preview .style-image { aspect-ratio:16/10 }
   .flow-references,.flow-comparison { grid-template-columns:1fr }
   .flow-comparison .flow-compare-option > img { height:220px }
+  .flow-reject-option > img { height:clamp(150px,36vw,220px) }
 }
 @media (max-height:560px) {
   .style-question,.flow-question { padding-top:16px; padding-bottom:12px }

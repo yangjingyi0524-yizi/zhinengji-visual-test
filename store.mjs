@@ -1,4 +1,5 @@
-import {validFlow,rejectionOtherTag,visualFactorGroups,visualFactorsUnsureLabel} from './public/flow-rules.mjs';
+import {validFlow,rejectionOtherTag,visualFactorGroups,visualFactorsUnsureLabel,
+  rejectionAnswer} from './public/flow-rules.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -20,6 +21,7 @@ function flowFactorText(value,legacy) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return Array.isArray(legacy) && legacy.length ? '旧版分类：'+legacy.join('、') : '';
   }
+  if (value.skipped) return '已跳过：该部分三轮均选择都不太符合';
   if (value.unsure) return visualFactorsUnsureLabel;
   return (value.selectedCategories ?? []).map(id => {
     const group = visualFactorGroups.find(item => item.id===id);
@@ -29,12 +31,14 @@ function flowFactorText(value,legacy) {
     return group.label+'：'+(tags.length ? tags.join('、') : '具体描述未填');
   }).join('；');
 }
-function flowReasonText(flow) {
+function flowReasonText(flow,scene = 'hmi') {
   if (!isObject(flow)) return '';
-  if (flow.noRejection) return '没有无法接受的风格';
-  const parts = Array.isArray(flow.rejectionTags) ? flow.rejectionTags.filter(tag => tag !== rejectionOtherTag) : [];
-  if (typeof flow.rejectionNote === 'string' && flow.rejectionNote.trim()) parts.push('其他原因：' + flow.rejectionNote.trim());
-  if (isObject(flow.rejectionReasons)) {
+  const answer = rejectionAnswer(flow,scene);
+  if (answer.none) return '没有无法接受的风格';
+  const parts = answer.tags.filter(tag => tag !== rejectionOtherTag);
+  if (answer.note.trim()) parts.push('其他原因：' + answer.note.trim());
+  // 旧版按图片逐条填写的原因只属于当时的第10题（HMI），不并入第11题。
+  if (scene === 'hmi' && isObject(flow.rejectionReasons)) {
     for (const [id,text] of Object.entries(flow.rejectionReasons)) {
       if (typeof text === 'string' && text.trim()) parts.push(id + '：' + text.trim());
     }
@@ -63,7 +67,7 @@ export function normalizeSubmitterName(value, required = false) {
   return name;
 }
 
-export function openStore(file, {cloudClient = null} = {}) {
+export function openStore(file, {cloudClient = null,release = null} = {}) {
   if (file !== ':memory:') mkdirSync(dirname(file), {recursive: true});
   const db = new DatabaseSync(file);
   db.exec(schema);
@@ -164,7 +168,8 @@ export function openStore(file, {cloudClient = null} = {}) {
         projectId:version.projectId, projectName:project?.name ?? '',
         mode:row.mode, test:Boolean(row.is_test), submittedAt:row.submitted_at,
         submissionKey:row.submission_key, submitterName:row.submitter_name ?? '',
-        ...answers, flowRejectionReason:flowReasonText(answers.flow),
+        ...answers, flowRejectionReason:flowReasonText(answers.flow,'hmi'),
+        flowRejectionReasonH5:flowReasonText(answers.flow,'h5'),
         flowFactorsQ4:flowFactorText(answers.flow?.visualFactors?.q4,answers.flow?.controlFactors),
         flowFactorsQ8:flowFactorText(answers.flow?.visualFactors?.q8,answers.flow?.monitoringFactors),
         raw:JSON.stringify(answers)
@@ -233,11 +238,10 @@ export function openStore(file, {cloudClient = null} = {}) {
     run('INSERT INTO projects VALUES (?, ?, ?, ?)', id, title.trim(), stringify({...config,title:title.trim()}), now());
     return project(id);
   }
-  function publish(id) {
+  function publish(id,versionId = randomUUID()) {
     return transaction(() => {
       const projectData = project(id);
       const number = get('SELECT COALESCE(MAX(version_no),0) + 1 AS n FROM survey_versions WHERE project_id = ?', id).n;
-      const versionId = randomUUID();
       run('INSERT INTO survey_versions VALUES (?, ?, ?, ?, ?)', versionId, id, number, stringify(projectData.draft), now());
       for (const image of projectData.draft.groups.flatMap(group => group.images)) {
         run('INSERT INTO version_assets VALUES (?, ?)', versionId, image.id);
@@ -301,7 +305,8 @@ export function openStore(file, {cloudClient = null} = {}) {
         projectId:row.project_id, projectName:row.project_name,
         mode:row.mode, test:Boolean(row.is_test), submittedAt:row.submitted_at,
         submissionKey:row.submission_key, submitterName:row.submitter_name ?? '',
-        ...answers, flowRejectionReason:flowReasonText(answers.flow),
+        ...answers, flowRejectionReason:flowReasonText(answers.flow,'hmi'),
+        flowRejectionReasonH5:flowReasonText(answers.flow,'h5'),
         flowFactorsQ4:flowFactorText(answers.flow?.visualFactors?.q4,answers.flow?.controlFactors),
         flowFactorsQ8:flowFactorText(answers.flow?.visualFactors?.q8,answers.flow?.monitoringFactors),
         raw:row.answers_json
@@ -320,9 +325,15 @@ export function openStore(file, {cloudClient = null} = {}) {
     run('INSERT INTO projects VALUES (?, ?, ?, ?)', 'initial', starter.title, stringify(starter), now());
   });
   if (!get('SELECT 1 FROM survey_versions LIMIT 1')) publish(get('SELECT id FROM projects ORDER BY updated_at LIMIT 1').id);
+  // 固定正式版本ID随代码部署恢复；不覆盖已存在的版本，也不删除历史/演练答卷。
+  if (release && !get('SELECT 1 FROM survey_versions WHERE id = ?',release.id)) {
+    const target=get("SELECT id FROM projects ORDER BY CASE WHEN id = 'initial' THEN 0 ELSE 1 END, updated_at LIMIT 1");
+    publish(target.id,release.id);
+  }
 
   return {
     db, asset, addAsset, project, version, copyProject, saveDraft, publish, submit, responses, dataSnapshot,
+    officialVersionId:release?.id ?? null,
     submitAsync, responsesAsync, dataSnapshotAsync, addAssetAsync,
     assetPayload: id => useCloud ? cloudAssetPayload(id) : null,
     projects: () => all('SELECT id, name, updated_at AS updatedAt FROM projects ORDER BY updated_at DESC, id'),
@@ -383,8 +394,8 @@ function normalizeResponse(config, value) {
   const a = value.answers;
   requireValid(isObject(a) && listOf(a.groups,config.groups.map(group => group.id),2) &&
     typeof a.noGroup === 'boolean' && (a.groups.length > 0) !== a.noGroup, '合集选择无效');
-  if (a.styleGroups !== undefined) requireValid(Array.isArray(a.styleGroups) && a.styleGroups.length === 3 && a.styleGroups.every(id => ['A','B'].includes(id)), '视觉风格选择无效');
-  if (a.flow !== undefined) requireValid(Array.isArray(a.styleGroups) && a.styleGroups.length===3 && validFlow(a.flow), '请完成全部十题，检查多选数量、滑块和原因');
+  if (a.styleGroups !== undefined) requireValid(Array.isArray(a.styleGroups) && a.styleGroups.length === 3 && a.styleGroups.every(id => ['A','B',...(a.flow?.version===3?['none']:[])].includes(id)), '视觉风格选择无效');
+  if (a.flow !== undefined) requireValid(Array.isArray(a.styleGroups) && a.styleGroups.length===3 && validFlow(a.flow,a.styleGroups), '请完成问卷，检查比较选择、关键要素、滑块和两题场景的原因');
   const pools = getPools(config,value.mode,a.groups);
   const shownImageIds = pools.flatMap(pool => pool.ids);
   requireValid(listOf(a.images,shownImageIds,imageLimit(config,value.mode,pools)), '选图不在当前候选范围内');
@@ -440,14 +451,15 @@ export function summarize(config, rows) {
 export function formatCsv(rows) {
   const fields = ['id','versionId','mode','test','submittedAt','submitterName','role','groupIds','noGroupPreference',
     'shownImageIds','shownPools','imageIds','skippedImages','reasons','marks','notes','graphic','palette','styleGroups','flow',
-    'flowRejectionReason','flowFactorsQ4','flowFactorsQ8'];
+    'flowRejectionReason','flowRejectionReasonH5','flowFactorsQ4','flowFactorsQ8'];
   const cell = value => {
     const text = value == null ? '' : typeof value === 'string' ? value : stringify(value);
     const safe = /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
     return '"' + safe.replaceAll('"','""') + '"';
   };
   return '\uFEFF' + [fields.join(','), ...rows.map(row => fields.map(key =>
-    cell(key === 'flowRejectionReason' ? flowReasonText(row.flow) :
+    cell(key === 'flowRejectionReason' ? flowReasonText(row.flow,'hmi') :
+      key === 'flowRejectionReasonH5' ? flowReasonText(row.flow,'h5') :
       key === 'flowFactorsQ4' ? flowFactorText(row.flow?.visualFactors?.q4,row.flow?.controlFactors) :
       key === 'flowFactorsQ8' ? flowFactorText(row.flow?.visualFactors?.q8,row.flow?.monitoringFactors) :
       row[key])).join(','))].join('\r\n') + '\r\n';

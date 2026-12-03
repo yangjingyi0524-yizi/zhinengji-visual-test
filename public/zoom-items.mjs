@@ -1,6 +1,7 @@
 // 放大查看的图片清单：只描述「本题范围内」可见的图片，供前台与后台预览共用。
 // 保持纯函数，方便在无 DOM 的 Node 测试里校验切换范围。
-import {controlImages,monitoringImages,tendencyImages,rejectionImages,tendencyAxes} from './flow-rules.mjs';
+import {controlImages,monitoringImages,tendencyImages,tendencyAxes,
+  rejectionSceneForStep,rejectionImagesForScene} from './flow-rules.mjs';
 
 const styleSrc = src => '/assets/style-groups/' + src;
 const pair = key => {
@@ -28,9 +29,9 @@ export function zoomItemsForStep(step,answer,axisKey = null) {
     return monitoringImages[step-4].map(item => ({src:item.src,label:item.label}));
   }
   if (step === 7) {
-    // 与回看区 DOM 顺序一致：未作答时该位仍显示占位方案图。
-    return [0,1,2].map((unused,index) => {
+    return [0,1,2].flatMap((unused,index) => {
       const group = answer.flow?.monitoring?.[index];
+      if(!['A','B'].includes(group)) return [];
       const item = monitoringImages[index][group === 'A' ? 0 : 1];
       return {src:item.src,label:`第${index+5}题 · 方案${group === 'A' ? 'A' : 'B'}`};
     });
@@ -39,8 +40,10 @@ export function zoomItemsForStep(step,answer,axisKey = null) {
     // 第9题只允许在同一维度的两极图片之间切换，不跨维度、不跨题。
     return pair(axisKey ?? tendencyAxes[0][0]);
   }
-  if (step === 9) {
-    return rejectionImages.map(item => ({src:item.src,label:item.label}));
+  // 第10/11题只能在本题场景的图片之间切换，不跨场景。
+  const scene = rejectionSceneForStep(step);
+  if (scene) {
+    return rejectionImagesForScene(scene).map(item => ({src:item.src,label:item.label}));
   }
   return [];
 }

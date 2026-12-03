@@ -1,6 +1,7 @@
 import {newFlowAnswer,flowReady,tendencyAxes,controlImages,
   rejectionLimit,rejectionReasonTags,rejectionOtherTag,visualFactorGroups,
-  visualFactorsUnsureLabel,setVisualFactorSelected} from '/flow-rules.mjs';
+  visualFactorsUnsureLabel,setVisualFactorSelected,
+  submitStep,flowQuestionCount,rejectionSceneForStep,comparisonChoices,comparisonNoneLabel,syncComparisonSkips,nextComparisonStep} from '/flow-rules.mjs';
 import {renderFlowPage} from '/survey-flow.mjs';
 import {zoomItemsForStep,parseZoomValue} from '/zoom-items.mjs';
 import {zoomViewer,installZoomKeys} from '/zoom.mjs';
@@ -20,6 +21,7 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
   // 第4/8题当前展开的大类；undefined 表示首次进入，自动展开最后一次勾选的类。
   const factorOpen = {q4:undefined,q8:undefined};
   const factorTagMemory = {q4:{},q8:{}};
+  const stylePreviewGroups=['A','A','A'];
   const zoom = zoomViewer();
   installZoomKeys();
 
@@ -29,6 +31,13 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
   }
   const pools = () => getPools(config,mode,answer.groups);
   const currentLimit = () => imageLimit(config,mode,pools());
+  // 第10题（传统工业 HMI）与第11题（Web / H5）各有一份独立答案。
+  const sceneAnswer = () => {
+    const scene = rejectionSceneForStep(step);
+    if (!scene) return null;
+    answer.flow.rejections ??= {hmi:{rejected:[],tags:[],note:'',none:false},h5:{rejected:[],tags:[],note:'',none:false}};
+    return answer.flow.rejections[scene] ??= {rejected:[],tags:[],note:'',none:false};
+  };
 
   // 前三题：hover 展开的目标宽度 = 固定高度 × 图片原始宽高比。
   // 只给 CSS 一个明确的静止宽度和目标宽度，动效只插值 flex-basis，
@@ -103,17 +112,21 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
   }
 
   function renderStyleQuestion() {
-    const group = answer.styleGroups[step];
+    const choice=answer.styleGroups[step];
+    const none = choice === 'none';
+    const group = stylePreviewGroups[step];
     const images = controlImages[step][group].map((src,i) => [src,'第'+(step+1)+'题 组'+group+'参考图'+(i+1)]);
-    return '<main class="style-question"><div class="style-scroll"><h1 tabindex="-1">请从下面两组图片中选择【视觉风格】最符合你心目中“智能机”定位的一组。</h1>' +
-      '<p class="style-zoom-hint">点击参考图可放大查看，并可左右切换本组图片。</p>' +
-      '<fieldset class="style-tiles"><legend class="sr-only">选择视觉风格图片组</legend>' + ['A','B'].map(id => {
-        const selected = group === id;
-        return '<label class="style-tile' + (selected ? ' selected' : '') + '"><input type="radio" name="style-group" data-style-group="' + id +
+    // 选「都不太符合」时隐藏参考图区域；保留已解码的 <img> 节点，改选 A/B 时不会重新加载闪烁。
+    return '<main class="style-question"><div class="style-scroll"><h1 tabindex="-1">请比较A、B组图片，选择【视觉风格】更符合你心目中“智能机”定位的一组；也可以选择“都不太符合”。</h1>' +
+      '<p class="style-zoom-hint">' + (none ? '已选择「都不太符合」，本题不显示参考图；改选 A / B 组可重新查看。'
+        : '点击参考图可放大查看，并可左右切换本组图片。选择“都不太符合”也可以直接继续。') + '</p>' +
+      '<fieldset class="style-tiles"><legend class="sr-only">选择视觉风格图片组</legend>' + comparisonChoices.map(id => {
+        const selected = choice === id;
+        return '<label class="style-tile'+(id==='none'?' style-tile-none':'') + (selected ? ' selected' : '') + '"><input type="radio" name="style-group" data-style-group="' + id +
           '" value="' + id + '"' + (selected ? ' checked' : '') + ' aria-controls="style-preview">' +
-          '<img src="/assets/style-groups/radio-' + (selected ? 'selected' : 'default') + '.svg" alt="" aria-hidden="true"><span>组' + id + '</span></label>';
+          '<img src="/assets/style-groups/radio-' + (selected ? 'selected' : 'default') + '.svg" alt="" aria-hidden="true"><span>' + (id==='none'?comparisonNoneLabel:id+'组图片') + '</span></label>';
       }).join('') + '</fieldset><div id="style-preview" class="style-preview style-preview-' + group.toLowerCase() + ' style-round-' + step + (images.length === 3 ? ' style-triple' : '') +
-      '" role="region" aria-label="组' + group + '的' + images.length + '张参考图">' + images.map(([src,alt],index) =>
+      '"' + (none ? ' hidden' : '') + ' role="region" aria-label="组' + group + '的' + images.length + '张参考图">' + images.map(([src,alt],index) =>
         '<figure tabindex="0" role="button" data-action="zoom-image" data-value="' + index + '" aria-label="放大查看 ' + alt + '" class="style-image zoomable style-image-' + (index+1) + '"><img src="/assets/style-groups/' + src + '" alt="' + alt + '" draggable="false"></figure>'
       ).join('') + '</div>' + (preview ? button('返回编辑','editor',{className:'plain'}) : '') + '</div>' +
       '<div class="style-confirm' + (step ? ' style-confirm-pair' : '') + '">' + (step ? button('返回上一题','back',{className:'style-next style-back'}) : '') + button('选好了','next',{className:'style-next'}) + '</div></main>';
@@ -176,7 +189,7 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
     for (const row of root.querySelectorAll('.factor-row')) {
       const id = row.dataset.group;
       const selected = data.selectedCategories.includes(id);
-      const open = selected && factorOpen[key]===id;
+      const open = factorOpen[key]===id;
       const picked = data.descriptions[id] ?? [];
       row.dataset.selected = String(selected);
       row.querySelector('[data-factor-group]').checked = selected;
@@ -192,7 +205,7 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
         const tag = chip.dataset.value.split(':')[1];
         const active = picked.includes(tag);
         chip.setAttribute('aria-pressed',String(active));
-        chip.disabled = false;
+        chip.disabled = !selected;
       }
     }
     app.querySelector('[data-factor-unsure]').checked = data.unsure;
@@ -228,7 +241,8 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
   }
 
   function nextStep(offset) {
-    step = Math.max(0,Math.min(10,step+offset));
+    syncComparisonSkips(answer);
+    step = nextComparisonStep(step,offset,answer);
     render({keepScroll:false});
     window.scrollTo(0,0);
     app.querySelector('.style-scroll')?.scrollTo(0,0);
@@ -278,6 +292,7 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
     step = 0;
     answer = newAnswer();
     for (const key of ['q4','q8']) { factorTagMemory[key]={}; factorOpen[key]=undefined; }
+    stylePreviewGroups.fill('A');
     pending = undefined;
     submissionError = '';
     submitted = false;
@@ -311,6 +326,7 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
     }
     if (target.dataset.monitoring !== undefined) {
       answer.flow.monitoring[Number(target.dataset.monitoring)]=target.value;
+      syncComparisonSkips(answer);
       render();
       app.querySelector('[data-monitoring][value="'+target.value+'"]')?.focus({preventScroll:true});
     }
@@ -319,12 +335,14 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
       answer.flow.tendencies[key]=Number(target.value);
       const axis=tendencyAxes.find(x=>x[0]===key);
       const value=Number(target.value);
-      app.querySelector('#value-'+key).textContent=value===50?'居中':(value<50?'偏向'+axis[2]:'偏向'+axis[3])+' · '+value;
-      app.querySelector('#tendency-count').textContent='已确认 '+Object.keys(answer.flow.tendencies).length+' / 7 项';
+      app.querySelector('#value-'+key).textContent=value===50?'居中 · 50':(value<50?'偏向'+axis[2]:'偏向'+axis[3])+' · '+value;
     }
-    // 统一原因面板：标签由按钮切换，手写说明只在输入时更新状态，不重绘以保留光标与滚动位置。
-    if (target.dataset.rejectionNote !== undefined) answer.flow.rejectionNote=target.value;
-    if (step>=3&&step<10) {
+    // 本题统一原因面板：标签由按钮切换，手写说明只在输入时更新状态，不重绘以保留光标与滚动位置。
+    if (target.dataset.rejectionNote !== undefined) {
+      const current = sceneAnswer();
+      if (current) current.note = target.value;
+    }
+    if (step>=3&&step<submitStep) {
       const next=app.querySelector('[data-action="next"]');
       if(next) next.disabled=!flowReady(step,answer.flow)||saving;
     }
@@ -344,12 +362,12 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
     editor: onExit,
     'zoom-image': value => {
       const {axisKey,index} = parseZoomValue(step,value);
-      zoom.open(zoomItemsForStep(step,answer,axisKey),index,`第 ${step+1} / 10 题 · 图片放大查看`);
+      const zoomAnswer=step<3?{...answer,styleGroups:stylePreviewGroups}:answer;
+      zoom.open(zoomItemsForStep(step,zoomAnswer,axisKey),index,`第 ${step+1} / ${flowQuestionCount} 题 · 图片放大查看`);
     },
     'zoom-prev': () => zoom.move(-1),
     'zoom-next': () => zoom.move(1),
     'zoom-close': () => zoom.close(),
-    'neutral-axes': () => { for(const [key] of tendencyAxes) answer.flow.tendencies[key]??=50; render(); },
     'factor-toggle': value => {
       factorOpen[factorKey()] = factorOpen[factorKey()]===value ? null : value;
       syncFactorUi();                            // 收起只改展示，不取消勾选、不清描述
@@ -368,27 +386,33 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
       syncFactorUi();
     },
     reject: id => {
-      answer.flow.noRejection=false;
-      answer.flow.rejected=toggle(answer.flow.rejected,id,rejectionLimit);
+      const current = sceneAnswer();
+      if (!current) return;
+      current.none=false;
+      current.rejected=toggle(current.rejected,id,rejectionLimit);
       render();
     },
     'reject-tag': value => {
-      if (!rejectionReasonTags.includes(value) || answer.flow.noRejection) return;
-      answer.flow.rejectionTags=toggle(answer.flow.rejectionTags,value,rejectionReasonTags.length);
-      if (!answer.flow.rejectionTags.includes(rejectionOtherTag)) answer.flow.rejectionNote='';
+      const current = sceneAnswer();
+      if (!current || !rejectionReasonTags.includes(value) || current.none) return;
+      current.tags=toggle(current.tags,value,rejectionReasonTags.length);
+      if (!current.tags.includes(rejectionOtherTag)) current.note='';
       render();
       focusAfterRender(app,'reject-tag',value);
     },
     'no-rejection': () => {
-      answer.flow.noRejection=!answer.flow.noRejection;
-      answer.flow.rejected=[]; answer.flow.rejectionTags=[]; answer.flow.rejectionNote='';
+      const current = sceneAnswer();
+      if (!current) return;
+      current.none=!current.none;
+      current.rejected=[]; current.tags=[]; current.note='';
       render();
     },
     'choose-group': value => {
-      if (!['A','B'].includes(value)) return;
+      if (!comparisonChoices.includes(value)) return;
       answer.styleGroups[step] = value;
-      if (step === 0) answer.groups = [value];
-      answer.noGroup = false;
+      if(value!=='none') stylePreviewGroups[step]=value;
+      if (step === 0) {answer.groups = value==='none'?[]:[value];answer.noGroup=value==='none';}
+      syncComparisonSkips(answer);
       reconcileImages();
       render();
     },
@@ -431,8 +455,8 @@ export function createSurvey({app, config, mode, isTest = false, preview = false
     next: () => {
       if (step === 1) answer.skipImages = true;
       if (step === 2) answer.graphic = 'none';
-      if (step>=3 && step<10 && !flowReady(step,answer.flow)) return;
-      return step === 10 ? submitAnswer() : nextStep(1);
+      if (step>=3 && step<submitStep && !flowReady(step,answer.flow)) return;
+      return step === submitStep ? submitAnswer() : nextStep(1);
     },
     restart: reset
   };

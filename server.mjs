@@ -10,6 +10,7 @@ import { formatCsv, HttpError, openStore, summarize } from './store.mjs';
 import { cloud as cloudSdk } from './cloud.mjs';
 import { modes } from './public/survey-rules.mjs';
 import {dateRangeError,inSubmissionRange} from './public/date-range.mjs';
+import {officialRelease} from './public/release.mjs';
 import cloudConfig from './cloud-config.json' with {type:'json'};
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +28,7 @@ const allowedTypes = new Map([
   ['/admin.mjs','text/javascript; charset=utf-8'], ['/data-table.mjs','text/javascript; charset=utf-8'],
   ['/analysis.mjs','text/javascript; charset=utf-8'],
   ['/date-range.mjs','text/javascript; charset=utf-8'],
+  ['/release.mjs','text/javascript; charset=utf-8'], ['/personal-answer.mjs','text/javascript; charset=utf-8'],
   ['/survey-rules.mjs','text/javascript; charset=utf-8'],
   ['/zoom.mjs','text/javascript; charset=utf-8'], ['/zoom-items.mjs','text/javascript; charset=utf-8']
 ]);
@@ -70,6 +72,7 @@ function detectImage(data) {
 }
 
 function defaultSurveyPath(store) {
+  if (store.officialVersionId) return '/s/'+store.officialVersionId+'/remote';
   const [project] = store.projects();
   if (!project) return null;
   const [version] = store.versions(project.id);
@@ -103,8 +106,8 @@ async function bundledImageResponse(res, file, type, req) {
   stream.pipe(res);
 }
 
-export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), dataPath = dirname(databasePath), lan = false, cloud = false, cloudClient = null, publicOrigin = process.env.PUBLIC_ORIGIN ?? cloudConfig.endpoint} = {}) {
-  const store = openStore(databasePath,{cloudClient});
+export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), dataPath = dirname(databasePath), lan = false, cloud = false, cloudClient = null, release = null, publicOrigin = process.env.PUBLIC_ORIGIN ?? cloudConfig.endpoint} = {}) {
+  const store = openStore(databasePath,{cloudClient,release});
   const allowedHosts = new Set(localhost);
   if (lan) {
     for (const entry of Object.values(networkInterfaces()).flat()) {
@@ -112,7 +115,7 @@ export function buildServer({databasePath = resolve(root,'data/survey.sqlite'), 
     }
   }
   const server = createServer(async (req,res) => {
-    res.setHeader('X-Survey-Release','2026-12-02-factor-memory-v5');
+    res.setHeader('X-Survey-Release','2026-12-03-none-font-preview-v1');
     res.setHeader('X-Survey-Runtime',cloud ? 'cloud' : 'local');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Cache-Control','no-store');
@@ -282,7 +285,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const args = process.argv.slice(2).filter(value => !['--lan','--cloud','--local'].includes(value));
   const databasePath = args[0] ? resolve(args[0]) : undefined;
   const port = Number(process.env.PORT ?? 3000);
-  const {server} = buildServer({databasePath,lan,cloud,cloudClient:cloud ? cloudSdk : null});
+  const {server} = buildServer({databasePath,lan,cloud,cloudClient:cloud ? cloudSdk : null,release:officialRelease});
   server.listen(port,cloud || lan ? '0.0.0.0' : '127.0.0.1',() => {
     console.log('设计师入口 http://localhost:' + port);
     if (cloud) console.log('线上模式：外部 Host 已放行，后台无需口令，数据写入云端数据库');

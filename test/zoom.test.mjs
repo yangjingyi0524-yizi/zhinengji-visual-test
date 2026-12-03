@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,extname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {zoomItemsForStep,parseZoomValue} from '../public/zoom-items.mjs';
-import {newFlowAnswer,controlImages,monitoringImages,rejectionImages,tendencyImages,tendencyAxes,
+import {newFlowAnswer,controlImages,monitoringImages,rejectionImages,rejectionImagesH5,tendencyImages,tendencyAxes,
   rejectionReasonGroups,rejectionReasonTags} from '../public/flow-rules.mjs';
 
 // 浏览器模块使用 /xxx.mjs 绝对地址，Node 测试里复制到临时目录并改成相对地址。
@@ -34,8 +34,10 @@ test('放大查看的图片清单严格限定在本题范围内',()=>{
   assert.equal(zoomItemsForStep(7,answer)[1].src,monitoringImages[1][1].src);
   assert.equal(zoomItemsForStep(9,answer).length,rejectionImages.length);
   assert.equal(zoomItemsForStep(9,answer).at(-1).src,rejectionImages.at(-1).src);
-  assert.equal(zoomItemsForStep(10,answer).length,0);
-  for(const step of [0,2,3,4,5,6,7,9]) {
+  assert.equal(zoomItemsForStep(10,answer).length,rejectionImagesH5.length);
+  assert.equal(zoomItemsForStep(10,answer).at(-1).src,rejectionImagesH5.at(-1).src);
+  assert.notEqual(zoomItemsForStep(9,answer)[0].src,zoomItemsForStep(10,answer)[0].src);
+  for(const step of [0,2,3,4,5,6,7,9,10]) {
     for(const item of zoomItemsForStep(step,answer)) assert.ok(item.src && item.label);
   }
 });
@@ -59,13 +61,22 @@ test('选择类图片使用独立放大按钮，纯展示图直接点击放大',
   const {renderFlowContent,cleanup} = await loadRenderFlow();
   try {
     const q5 = renderFlowContent(4,answer);
-    assert.equal((q5.match(/type="radio"/g) ?? []).length,2);
+    assert.equal((q5.match(/type="radio"/g) ?? []).length,3);
+    assert.ok(q5.includes('value="none"') && q5.includes('都不太符合'));
     assert.equal((q5.match(/class="zoom-button"/g) ?? []).length,2);
     assert.ok(!q5.includes('class="zoomable" data-action="zoom-image" data-value="0"'));
 
     const q4 = renderFlowContent(3,answer);
     assert.equal((q4.match(/class="zoomable" data-action="zoom-image"/g) ?? []).length,reviewCount);
     assert.ok(q4.includes('data-value="0"') && q4.includes(`data-value="${reviewCount-1}"`));
+    const mixed={...answer,styleGroups:['none','B','none'],flow:{...answer.flow,monitoring:['none','A','none']}};
+    const mixedControl=renderFlowContent(3,mixed);
+    assert.equal(zoomItemsForStep(3,mixed).length,controlImages[1].B.length);
+    assert.ok(!mixedControl.includes('第1题 · 组none') && !mixedControl.includes('第3题 · 组none'));
+    assert.equal((mixedControl.match(/class="zoomable" data-action="zoom-image"/g) ?? []).length,controlImages[1].B.length);
+    assert.equal(zoomItemsForStep(7,mixed).length,1);
+    assert.equal(zoomItemsForStep(7,mixed)[0].src,monitoringImages[1][0].src);
+    assert.equal((renderFlowContent(7,mixed).match(/class="zoomable" data-action="zoom-image"/g) ?? []).length,1);
 
     const q9 = renderFlowContent(8,answer);
     assert.equal((q9.match(/data-action="zoom-image" data-value="[^"]+:[01]"/g) ?? []).length,14);
@@ -75,12 +86,25 @@ test('选择类图片使用独立放大按钮，纯展示图直接点击放大',
     assert.equal((q10.match(/class="zoom-button"/g) ?? []).length,rejectionImages.length);
     assert.equal((q10.match(/data-action="reject"/g) ?? []).length,rejectionImages.length);
     assert.ok(q10.includes('data-value="0"') && q10.includes('data-value="' + (rejectionImages.length-1) + '"'));
-    assert.match(q10,/已选 0 \/ 4 张/);
+    assert.match(q10,/已选 0 \/ 5 张/);
     // 原因改为一份统一的分类标签答案，不再按每张图渲染一个文本框。
     assert.equal((q10.match(/class="flow-reason-group"/g) ?? []).length,rejectionReasonGroups.length);
     assert.equal((q10.match(/data-action="reject-tag"/g) ?? []).length,rejectionReasonTags.length);
     assert.ok(q10.includes('统一回答') && q10.includes('已选 0 个原因标签'));
     assert.ok(!q10.includes('data-rejection-reason'));
+    const q11 = renderFlowContent(10,answer);
+    assert.equal((q11.match(/class="zoom-button"/g) ?? []).length,rejectionImagesH5.length);
+    assert.equal((q11.match(/data-action="reject"/g) ?? []).length,rejectionImagesH5.length);
+    assert.equal((q11.match(/data-action="reject-tag"/g) ?? []).length,rejectionReasonTags.length);
+    assert.match(q11,/已选 0 \/ 5 张/);
+    // 两题场景各自独立保存，互不影响。
+    const twoScenes={...answer,flow:{...answer.flow,rejections:{
+      hmi:{rejected:[rejectionImages[0].id],tags:['老气'],note:'',none:false},
+      h5:{rejected:[],tags:[],note:'',none:true}}}};
+    assert.match(renderFlowContent(9,twoScenes),/已选 1 \/ 5 张/);
+    const h5Html=renderFlowContent(10,twoScenes);
+    assert.match(h5Html,/已选 0 \/ 5 张/);
+    assert.ok(h5Html.includes('已选择「没有无法接受的风格」'));
   } finally {
     await cleanup();
   }
@@ -104,10 +128,12 @@ test('所有图片槽位都指向存在且格式正确的素材文件',async()=>
     ...controlImages.flatMap(set => ['A','B'].flatMap(group => set[group].map(file => 'style-groups/'+file))),
     ...monitoringImages.flat().map(item => item.src.replace('/assets/','')),
     ...Object.values(tendencyImages).flatMap(pair => [pair.left.src,pair.right.src]).map(src => src.replace('/assets/','')),
-    ...rejectionImages.map(item => item.src.replace('/assets/',''))
+    ...rejectionImages.map(item => item.src.replace('/assets/','')),
+    ...rejectionImagesH5.map(item => item.src.replace('/assets/',''))
   ];
   const expected = controlImages.reduce((sum,set) => sum + set.A.length + set.B.length,0) +
-    monitoringImages.flat().length + Object.keys(tendencyImages).length * 2 + rejectionImages.length;
+    monitoringImages.flat().length + Object.keys(tendencyImages).length * 2 +
+    rejectionImages.length + rejectionImagesH5.length;
   assert.equal(paths.length,expected);
   const magic = {'.png':[0x89,0x50,0x4e,0x47],'.jpg':[0xff,0xd8],'.webp':[0x52,0x49,0x46,0x46]};
   for (const relative of paths) {

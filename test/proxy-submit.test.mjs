@@ -16,7 +16,7 @@ test('代理内部地址与正式域名不同时可提交并在后台读取，�
  try {
   const versions=await (await fetch(base+'/api/projects/initial/versions')).json();
   const id=versions[0].id;
-  const flow={...newFlowAnswer(),monitoring:['A','B','A'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),noRejection:true};
+  const flow={...newFlowAnswer(),monitoring:['A','B','A'],tendencies:Object.fromEntries(tendencyAxes.map(([key])=>[key,50])),rejections:{hmi:{rejected:[],tags:[],note:'',none:true},h5:{rejected:[],tags:[],note:'',none:true}}};
   flow.visualFactors.q4={selectedCategories:['color'],descriptions:{},unsure:false};
   flow.visualFactors.q8={selectedCategories:['layout'],descriptions:{},unsure:false};
   const answers={groups:['A'],noGroup:false,styleGroups:['A','B','A'],images:[],reasons:{},marks:{},notes:{},graphic:'none',palette:'none',role:'',skipImages:true,flow};

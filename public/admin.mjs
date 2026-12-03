@@ -5,6 +5,7 @@ import {createSurvey} from '/survey.mjs';
 import {createDataTable} from '/data-table.mjs';
 import {createAnalysis} from '/analysis.mjs';
 import {dateRangeError} from '/date-range.mjs';
+import {officialRelease,versionLabel,defaultVersion} from '/release.mjs';
 
 export function initAdmin({app}) {
   let draft, projects = [], projectId, versions = [], versionId;
@@ -22,15 +23,16 @@ export function initAdmin({app}) {
   function projectBar() {
     const links = versionId ? Object.entries(modeNames).flatMap(([key,name]) => {
       const path = '/s/' + versionId + '/' + key;
-      return ['<a class="button" target="_blank" rel="noopener" href="' + path + '">' + name + '</a>',
-        '<a class="plain" target="_blank" rel="noopener" href="' + path + '/test">测试' + name + '</a>'];
+      return ['<a class="button" target="_blank" rel="noopener" href="' + path + '">' +
+        (versionId===officialRelease.id?'正式问卷 · ':'')+name+'</a>',
+        ...(versionId===officialRelease.id?[]:['<a class="plain" target="_blank" rel="noopener" href="' + path + '/test">测试' + name + '</a>'])];
     }).join('') : '<span class="subtle">生成试填版后可打开答题链接。</span>';
     return '<div class="project-bar"><div class="actions"><label class="inline-field">项目<select id="project-choice">' +
       selectOptions(projects.map(item => [item.id,item.name]),projectId) + '</select></label>' +
       '<details><summary>复制项目</summary><div class="actions"><input id="copy-name" maxlength="100" aria-label="新项目名称" placeholder="新项目名称">' +
       button('复制','copy') + '</div></details>' + (versions.length ?
-        '<label class="inline-field">试填版本<select id="version-choice">' +
-        selectOptions(versions.map(item => [item.id,'V' + item.number]),versionId) + '</select></label>' : '') +
+        '<label class="inline-field">问卷版本<select id="version-choice">' +
+        selectOptions(versions.map(item => [item.id,versionLabel(item)]),versionId) + '</select></label>' : '') +
       '</div><div class="actions participant-links">' + links + '</div></div>';
   }
 
@@ -123,7 +125,7 @@ export function initAdmin({app}) {
     projectId = project.id;
     draft = project.draft;
     versions = projectVersions;
-    versionId = versions[0]?.id;
+    versionId = defaultVersion(versions) || versions[0]?.id;
     renderAdmin();
   }
 

@@ -5,11 +5,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {newFlowAnswer,tendencyAxes,
-  rejectionImages,rejectionReasonTags,rejectionOtherTag} from '../public/flow-rules.mjs';
+  rejectionImages,rejectionImagesH5,rejectionReasonTags,rejectionOtherTag} from '../public/flow-rules.mjs';
 
 async function loadAnalysis() {
   const directory = await mkdtemp(join(tmpdir(),'analysis-'));
-  for (const file of ['flow-rules.mjs','survey-rules.mjs','shared.mjs','date-range.mjs','analysis.mjs']) {
+  for (const file of ['flow-rules.mjs','survey-rules.mjs','shared.mjs','date-range.mjs','release.mjs','analysis.mjs']) {
     const source = await readFile(join(process.cwd(),'public',file),'utf8');
     await writeFile(join(directory,file),source.replace(/from '\/([\w-]+\.mjs)'/g,"from './$1'"));
   }
@@ -32,15 +32,19 @@ function snapshot() {
   return {generatedAt:'2026-12-02T09:00:00Z',includeTest:true,projects:[{id:'p1',name:'视觉调研'}],
     versions:[{id:'v1',projectId:'p1',number:1}],total:3,valid:2,test:1,
     responses:[
-      response('r1','甲',{flow:flow({rejected:['R01','R02'],
-        rejectionTags:['老气',rejectionOtherTag],rejectionNote:'图标看不懂'})}),
-      response('r2','乙',{submittedAt:'2026-12-01T15:59:59Z',flow:flow({noRejection:true,rejected:[]})}),
+      response('r1','甲',{flow:flow({rejections:{
+        hmi:{rejected:[rejectionImages[0].id,rejectionImages[1].id],
+          tags:['老气',rejectionOtherTag],note:'图标看不懂',none:false},
+        h5:{rejected:[rejectionImagesH5[0].id],tags:['花哨'],note:'',none:false}}})}),
+      response('r2','乙',{submittedAt:'2026-12-01T15:59:59Z',flow:flow({rejections:{
+        hmi:{rejected:[],tags:[],note:'',none:true},
+        h5:{rejected:[],tags:[],note:'',none:true}}})}),
       response('r3','丙',{mode:'interview',test:true,versionId:'v1',
         shownImageIds:['A26','A27'],imageIds:['A26'],reasons:{A26:['清晰']},flow:undefined})
     ]};
 }
 
-test('题目分析覆盖十题、图表与图片喜好率排行', async() => {
+test('题目分析覆盖十一题、图表与图片喜好率排行', async() => {
   const {createAnalysis,cleanup} = await loadAnalysis();
   const original = globalThis.fetch;
   let renders = 0, calls = 0;
@@ -56,8 +60,9 @@ test('题目分析覆盖十题、图表与图片喜好率排行', async() => {
     assert.match(html,/最受欢迎 Top 10/);
     assert.match(html,/最不受欢迎 Top 10/);
     for (const title of ['第 1 题','第 2 题','第 3 题','第 4 题','第 5 题','第 6 题','第 7 题',
-      '第 8 题','第 9 题','第 10 题']) assert.ok(html.includes(title),'缺少 '+title);
-    assert.ok(html.includes('统一原因标签分布'));
+      '第 8 题','第 9 题','第 10 题','第 11 题']) assert.ok(html.includes(title),'缺少 '+title);
+    assert.ok(html.includes('传统工业 HMI') && html.includes('Web / H5 交互风格'),'两题场景应分别展示');
+    assert.ok(html.includes('本题统一原因标签分布'));
     assert.ok(html.includes('具体描述被选次数'),'第4/8题应展示具体描述统计');
     assert.ok(html.includes('颜色搭配') && html.includes('颜色克制'),'英文 ID 应翻译为中文展示');
     assert.ok(html.includes('整体感觉喜欢，说不清具体哪里'),'说不清应单独计入统计');
@@ -92,6 +97,25 @@ test('题目分析覆盖十题、图表与图片喜好率排行', async() => {
   } finally { globalThis.fetch = original; await cleanup(); }
 });
 
+test('都不太符合单独统计、占比包含有效答卷，跳过关键要素与漏答区分',async()=>{
+  const {createAnalysis,cleanup}=await loadAnalysis();
+  const original=globalThis.fetch;
+  try {
+    const data=snapshot();data.responses=data.responses.slice(0,2);
+    for(const row of data.responses) {
+      row.styleGroups=['none','none','none'];row.flow.monitoring=['none','none','none'];
+      for(const key of ['q4','q8']) row.flow.visualFactors[key]={selectedCategories:[],descriptions:{},unsure:false,skipped:true};
+    }
+    globalThis.fetch=async()=>({ok:true,json:async()=>data});
+    const analysis=createAnalysis({render:()=>{}});await analysis.load();
+    const html=analysis.panel();
+    assert.match(html,/当前统计 2 份答卷/);
+    assert.match(html,/都不太符合<strong>2 人 · 100%/);
+    assert.match(html,/因三轮均不符合而跳过 2 人/);
+    assert.match(html,/分母包含“都不太符合”/);
+  } finally {globalThis.fetch=original;await cleanup();}
+});
+
 test('后台入口、静态白名单与样式已接入题目分析', async() => {
   const [admin,server,css] = await Promise.all([
     readFile(join(process.cwd(),'public','admin.mjs'),'utf8'),
@@ -109,7 +133,8 @@ test('后台入口、静态白名单与样式已接入题目分析', async() => 
 });
 
 test('分析口径与题库配置一致', () => {
-  assert.equal(rejectionImages.length,22);
+  assert.equal(rejectionImages.length,16,'第10题 HMI 场景素材');
+  assert.equal(rejectionImagesH5.length,16,'第11题 H5 场景素材');
   assert.equal(rejectionReasonTags.length,36);
   assert.equal(tendencyAxes.length,7);
   assert.ok(rejectionReasonTags.includes(rejectionOtherTag));
