@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>设计师出差调研版本</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top"><div><b>设计师出差调研版本</b><a href="/?preview=1" id="mode-link">仅预览</a></div></header>
+<main id="app"><p>正在载入问卷…</p></main>
+<dialog id="zoom" aria-label="图片放大">
+<header><b id="zoom-title" aria-live="polite"></b><button id="close" type="button" aria-label="关闭大图">×</button></header>
+<div class="zoom-gallery">
+<button id="zoom-prev" type="button" aria-label="上一张">‹</button>
+<img alt="">
+<button id="zoom-next" type="button" aria-label="下一张">›</button>
+</div>
+</dialog>
+<p id="notice" role="status" hidden></p>
+</body>
+</html>
